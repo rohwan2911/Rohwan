@@ -1272,20 +1272,29 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               </div>
 
               <div className="lg:col-span-7 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-extrabold text-[#07281c]">Phân bổ 6 Loại Container ISO</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const opt = solveOptimalContainerMix(itemsState, usePallet, data.products, data.pricingRates);
-                      setQ20dc(opt.qty20DC); setQ40dc(opt.qty40DC); setQ40hc(opt.qty40HC);
-                      setQ20rf(opt.qty20RF); setQ40rf(opt.qty40RF); setQ40rh(opt.qty40RH);
-                      onToast('info', 'Đã tính lại tổ hợp Container tối ưu (<55% cont 20\' -> LCL).');
-                    }}
-                    className="px-2.5 py-1 rounded bg-[#0f4a33] text-[#f4d98a] font-bold text-[11px] cursor-pointer"
-                  >
-                    Tối ưu tự động
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const opt = solveOptimalContainerMix(itemsState, usePallet, data.products, data.pricingRates);
+                        setQ20dc(opt.qty20DC); setQ40dc(opt.qty40DC); setQ40hc(opt.qty40HC);
+                        setQ20rf(opt.qty20RF); setQ40rf(opt.qty40RF); setQ40rh(opt.qty40RH);
+                        onToast('info', 'Đã tính lại tổ hợp Container tối ưu (<15 CBM -> LCL qua FWD).');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] font-bold text-[11px] cursor-pointer hover:bg-[#07281c]"
+                    >
+                      Tối ưu tự động
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMultiFwdModalOpen(true)}
+                      className="keep-btn-style px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] font-extrabold text-[11px] inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
+                    >
+                      <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {[
@@ -1308,44 +1317,101 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     </div>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold">
-                    {mix.summaryStr || 'Chưa phân bổ container'}
-                  </span>
-                  {mix.hasLcl && (
-                    <div className="flex flex-wrap items-center gap-2 bg-[#f4d98a] text-[#07281c] px-2.5 py-1 rounded-lg font-bold">
-                      <span>LCL (&lt;55% cont 20'): {fmtDecimal(mix.lclCbm, 2)} CBM · {fmtDecimal(mix.lclWeightKg / 1000, 2)} Tấn · W/M: {fmtDecimal(mix.lclWm, 2)}</span>
-                      <select value={lclBasis} onChange={(e) => setLclBasis(e.target.value as 'WM' | 'CBM' | 'TON')} className="px-1.5 py-0.5 rounded bg-white">
-                        <option value="WM">Theo W/M (max Tấn, CBM)</option>
-                        <option value="CBM">Theo CBM</option>
-                        <option value="TON">Theo Tấn</option>
-                      </select>
-                      <input type="text" inputMode="decimal" placeholder="VD: 65.00" value={lclRateStr} onChange={(e) => setLclRateStr(e.target.value)} className="w-16 px-1 rounded bg-white font-mono" />
-                      <span>$/đv</span>
-                    </div>
-                  )}
-                </div>
 
-                {/* Automatic Under-1-Container FWD Recommendation Trigger (strictly < 1 full container / < 55% cont 20') */}
-                {mix.total === 0 && (mix.hasLcl || palletPool.totalCbm > 0) && (
-                  <div className="mt-2 rounded-xl bg-[#0f4a33] border border-[#f4d98a]/80 px-3 py-2 text-[#fff5d6] flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-[#f4d98a] shrink-0" />
-                      <span>
-                        <strong>Gợi ý đặt qua Forwarder (FWD · LCL):</strong>{' '}
-                        Lô hàng dưới 1 container nguyên ({fmtDecimal(palletPool.totalCbm, 2)} CBM ·{' '}
-                        {fmtDecimal(palletPool.totalGrossWeightKg / 1000, 2)} Tấn · &lt;55% cont 20'). Nên so sánh báo giá nhiều FWD để tối ưu chi phí.
-                      </span>
+                {/* Clean Horizontal Container / Tiered LCL Guidance Status Row */}
+                {(() => {
+                  const totalCbm = palletPool.totalCbm;
+                  const totalTons = palletPool.totalGrossWeightKg / 1000;
+                  const refWm = Math.max(1, Math.max(totalTons, totalCbm));
+                  const isHeavyCargo = totalTons > 14;
+                  const isUnderOneCont = !isHeavyCargo && totalCbm > 0 && totalCbm <= 15 && mix.total === 0;
+                  const unitLabel = lclBasis === 'WM' ? '$/W/M' : lclBasis === 'CBM' ? '$/CBM' : '$/Tấn';
+
+                  let tierBadge = 'FCL Nguyên Cont';
+                  let tierAdvice = 'Khuyên đi nguyên container (FCL) trực tiếp Hãng tàu.';
+                  let tierTone = 'bg-[#0f4a33] text-[#f4d98a]';
+
+                  if (totalCbm <= 0) {
+                    tierBadge = 'Chưa có hàng';
+                    tierAdvice = 'Chọn đơn hàng hoặc nhập khối lượng để tính phân bổ container.';
+                  } else if (isHeavyCargo || totalCbm > 15) {
+                    tierBadge = isHeavyCargo ? 'Hàng nặng (>14 Tấn) → FCL' : '>15 CBM → FCL';
+                    tierAdvice = 'Khuyên đi nguyên container (FCL) trực tiếp Hãng tàu.';
+                  } else if (totalCbm < 1) {
+                    tierBadge = '< 1 CBM · Min 1 W/M';
+                    tierAdvice = 'Tối thiểu 1 W/M · Cân nhắc chuyển phát nhanh (Express) hoặc ghép LCL qua FWD.';
+                    tierTone = 'bg-[#b45309] text-white';
+                  } else if (totalCbm <= 12) {
+                    tierBadge = '1–12 CBM · LCL qua FWD';
+                    tierAdvice = 'Khuyên ghép LCL qua Forwarder (FWD) · W/M ước tính chỉ mang tính tham khảo, ưu tiên giá thực tế FWD.';
+                    tierTone = 'bg-[#16977f] text-white';
+                  } else {
+                    tierBadge = '13–15 CBM · Vùng giao thoa';
+                    tierAdvice = 'So sánh LCL qua FWD vs. 20\' FCL · Lưu ý cảnh báo phí CFS/CIC/D/O cảng đích khi bán CFR/CIF.';
+                    tierTone = 'bg-[#b45309] text-white';
+                  }
+
+                  return (
+                    <div className="space-y-1.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#d7eee4]/90 border border-[#186635]/40 rounded-lg px-2.5 py-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="keep-badge-color px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold whitespace-nowrap">
+                            {mix.summaryStr || 'Chưa phân bổ container'}
+                          </span>
+                          <span className={`keep-badge-color px-2 py-0.5 rounded font-extrabold whitespace-nowrap ${tierTone}`}>
+                            {tierBadge}
+                          </span>
+                          {totalCbm > 0 && (
+                            <>
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-[#186635]/40 text-[#07281c] font-mono font-bold whitespace-nowrap">
+                                {fmtDecimal(mix.hasLcl ? mix.lclCbm : totalCbm, 2)} CBM
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-[#186635]/40 text-[#07281c] font-mono font-bold whitespace-nowrap">
+                                {fmtDecimal(mix.hasLcl ? mix.lclWeightKg / 1000 : totalTons, 2)} Tấn
+                              </span>
+                              <span
+                                title="W/M = max(Tấn, CBM) — giá trị tham khảo khi ghép LCL qua FWD"
+                                className="px-2 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] font-mono font-extrabold whitespace-nowrap"
+                              >
+                                W/M: {fmtDecimal(mix.hasLcl ? mix.lclWm : refWm, 2)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {(mix.hasLcl || isUnderOneCont) && (
+                          <div className="inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap shrink-0">
+                            <select
+                              value={lclBasis}
+                              onChange={(e) => setLclBasis(e.target.value as 'WM' | 'CBM' | 'TON')}
+                              className="px-1.5 py-0.5 rounded border border-[#186635]/50 bg-white text-[#07281c] font-semibold text-[11px]"
+                            >
+                              <option value="WM">W/M</option>
+                              <option value="CBM">CBM</option>
+                              <option value="TON">Tấn</option>
+                            </select>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="65.00"
+                              value={lclRateStr}
+                              onChange={(e) => setLclRateStr(e.target.value)}
+                              className="w-16 px-1.5 py-0.5 rounded border border-[#186635]/60 bg-white text-[#07281c] font-mono font-bold text-center text-[11px]"
+                            />
+                            <span className="font-mono font-bold text-[#07281c] whitespace-nowrap">{unitLabel}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {(mix.hasLcl || isUnderOneCont) && (
+                        <div className="text-[11px] text-[#07281c] bg-white/70 border border-[#186635]/30 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-[#b45309] shrink-0" />
+                          <span>{tierAdvice}</span>
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setMultiFwdModalOpen(true)}
-                      className="keep-btn-style px-3 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] font-extrabold text-[11px] inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
-                    >
-                      <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD
-                    </button>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -1970,225 +2036,33 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               {insClauseEng && <div className="text-[11px] text-[#0f4a33] font-semibold">Điều khoản HĐ: {insClauseEng}</div>}
             </div>
 
-            {/* Conditional Self vs FWD Comparison (Hidden by default for FCL with toggle; auto-expanded for LCL) */}
-            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-2.5">
+            {/* Compact Applied Logistics Cost Summary (Full multi-FWD comparison lives in the 85vw floating modal) */}
+            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-extrabold text-[#07281c]">
-                    So sánh Tự làm vs. Forwarder
+                    Chi phí Logistics áp dụng
                   </span>
                   <span className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold text-[10.5px]">
                     {execOption === 'SELF'
-                      ? '1. Tự làm 100%'
+                      ? '1. Công ty Tự làm'
                       : execOption === 'HYBRID'
-                      ? '2. Kết hợp tối ưu'
-                      : '3. FWD trọn gói'}
+                      ? '2. Kết hợp Tự làm + FWD'
+                      : '3. Thuê FWD trọn gói'}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setMultiFwdModalOpen(true)}
-                    className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
-                  >
-                    <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD ({fwdQuotes.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowFwdCompare((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold cursor-pointer hover:bg-[#07281c]"
-                  >
-                    {showFwdCompare ? 'Ẩn bảng so sánh FWD' : 'Mở bảng so sánh FWD'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setMultiFwdModalOpen(true)}
+                  className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
+                >
+                  <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD ({fwdQuotes.length})
+                </button>
               </div>
-
-              {showFwdCompare && (
-                <div className="space-y-2.5 pt-1">
-                  <table className="w-full text-xs border border-[#186635]/40">
-                    <thead className="bg-[#547d59] text-[#fff5d6]">
-                      <tr>
-                        <th className="p-1.5 text-left">Hạng mục</th>
-                        <th className="p-1.5 text-center">Công ty Tự làm</th>
-                        <th className="p-1.5 text-center">Phí Tự làm (USD)</th>
-                        <th className="p-1.5 text-center">Thuê ngoài FWD (USD)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-t border-[#186635]/30">
-                        <td className="p-1.5 text-left font-semibold">1. Cước biển &amp; Local/CFS</td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="checkbox"
-                            disabled={mix.hasLcl}
-                            checked={selfOceanChecked && !mix.hasLcl}
-                            onChange={(e) => {
-                              setSelfOceanChecked(e.target.checked);
-                              setExecOption('HYBRID');
-                            }}
-                          />
-                        </td>
-                        <td className="p-1.5 text-center font-mono font-semibold">
-                          {mix.hasLcl ? 'LCL→FWD' : fmtUSD(costing.selfOceanTotal || 0)}
-                        </td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="VD: 1,200.00"
-                            value={fwdOceanStr}
-                            onChange={(e) => setFwdOceanStr(e.target.value)}
-                            className="w-24 px-1.5 py-0.5 rounded border border-[#186635] text-center font-mono"
-                          />
-                        </td>
-                      </tr>
-                      <tr className="border-t border-[#186635]/30">
-                        <td className="p-1.5 text-left font-semibold">2. Trucking nội địa</td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selfTruckChecked}
-                            onChange={(e) => {
-                              setSelfTruckChecked(e.target.checked);
-                              setExecOption('HYBRID');
-                              if (e.target.checked && selfTruckRate === 0 && defaultTruckRate > 0) {
-                                setSelfTruckRateStr(fmtDecimal(defaultTruckRate, 2));
-                              }
-                            }}
-                          />
-                        </td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder={defaultTruckRate > 0 ? fmtDecimal(defaultTruckRate, 2) : 'VD: 180.00'}
-                            value={selfTruckRateStr !== '' ? selfTruckRateStr : (defaultTruckRate > 0 ? fmtDecimal(defaultTruckRate, 2) : '')}
-                            onChange={(e) => setSelfTruckRateStr(e.target.value)}
-                            className="w-24 px-1.5 py-0.5 rounded border border-[#186635] text-center font-mono"
-                          />
-                        </td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="VD: 200.00"
-                            value={fwdTruckStr}
-                            onChange={(e) => setFwdTruckStr(e.target.value)}
-                            className="w-24 px-1.5 py-0.5 rounded border border-[#186635] text-center font-mono"
-                          />
-                        </td>
-                      </tr>
-                      <tr className="border-t border-[#186635]/30">
-                        <td className="p-1.5 text-left font-semibold">3. Hải quan Xuất khẩu</td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selfCustomsChecked}
-                            onChange={(e) => {
-                              setSelfCustomsChecked(e.target.checked);
-                              setExecOption('HYBRID');
-                            }}
-                          />
-                        </td>
-                        <td className="p-1.5 text-center font-mono font-semibold">{fmtUSD(customsSplit.customsExportUsd)}</td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="VD: 120.00"
-                            value={fwdCustomsStr}
-                            onChange={(e) => setFwdCustomsStr(e.target.value)}
-                            className="w-24 px-1.5 py-0.5 rounded border border-[#186635] text-center font-mono"
-                          />
-                        </td>
-                      </tr>
-                      <tr className="border-t border-[#186635]/30">
-                        <td className="p-1.5 text-left font-semibold">4. Giấy phép (Kiểm dịch/C/O/Hun trùng)</td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selfPermitsChecked}
-                            onChange={(e) => {
-                              setSelfPermitsChecked(e.target.checked);
-                              setExecOption('HYBRID');
-                            }}
-                          />
-                        </td>
-                        <td className="p-1.5 text-center font-mono font-semibold">{fmtUSD(customsSplit.permitsUsd)}</td>
-                        <td className="p-1.5 text-center">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="VD: 150.00"
-                            value={fwdPermitsStr}
-                            onChange={(e) => setFwdPermitsStr(e.target.value)}
-                            className="w-24 px-1.5 py-0.5 rounded border border-[#186635] text-center font-mono"
-                          />
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  {/* 3 Distinct Option Cards with Real Totals */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      disabled={mix.hasLcl}
-                      onClick={() => {
-                        setExecOption('SELF');
-                        setSelfOceanChecked(true);
-                        setSelfTruckChecked(true);
-                        setSelfCustomsChecked(true);
-                        setSelfPermitsChecked(true);
-                      }}
-                      className={`p-2 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                        execOption === 'SELF' && !mix.hasLcl
-                          ? 'bg-[#0f4a33] text-[#fff5d6] border-[#f4d98a]'
-                          : 'bg-[#d7eee4] text-[#07281c] border-[#186635]/50'
-                      }`}
-                    >
-                      <div className="text-[10.5px] font-extrabold">1. Tự làm 100%</div>
-                      <div className="font-mono font-black text-xs mt-0.5">
-                        {mix.hasLcl ? 'LCL → Thuê FWD' : fmtUSD(costing.selfTotal || 0)}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExecOption('HYBRID')}
-                      className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                        execOption === 'HYBRID'
-                          ? 'bg-[#0f4a33] text-[#fff5d6] border-[#f4d98a]'
-                          : 'bg-[#d7eee4] text-[#07281c] border-[#186635]/50'
-                      }`}
-                    >
-                      <div className="text-[10.5px] font-extrabold">2. Kết hợp tối ưu</div>
-                      <div className="font-mono font-black text-xs mt-0.5">{fmtUSD(costing.hybridTotal)}</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExecOption('FWD_ALL');
-                        setSelfOceanChecked(false);
-                        setSelfTruckChecked(false);
-                        setSelfCustomsChecked(false);
-                        setSelfPermitsChecked(false);
-                      }}
-                      className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                        execOption === 'FWD_ALL'
-                          ? 'bg-[#0f4a33] text-[#fff5d6] border-[#f4d98a]'
-                          : 'bg-[#d7eee4] text-[#07281c] border-[#186635]/50'
-                      }`}
-                    >
-                      <div className="text-[10.5px] font-extrabold">3. FWD trọn gói</div>
-                      <div className="font-mono font-black text-xs mt-0.5">{fmtUSD(costing.fwdAllTotal)}</div>
-                    </button>
-                  </div>
-                  <div className="text-[11px] font-mono font-bold text-[#07281c] flex justify-between">
-                    <span>Chi phí Logistics nội bộ: {fmtUSD(costing.internalCost)}</span>
-                    <span>Chênh lệch cước: {fmtUSD(costing.internalProfit)}</span>
-                  </div>
-                </div>
-              )}
+              <div className="text-[11.5px] font-mono font-bold text-[#07281c] flex flex-wrap items-center justify-between gap-2">
+                <span>Chi phí Logistics nội bộ: <strong>{fmtUSD(costing.internalCost)}</strong></span>
+                <span>Chênh lệch cước: <strong>{fmtUSD(costing.internalProfit)}</strong></span>
+              </div>
             </div>
           </div>
 
@@ -2525,274 +2399,436 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                 </div>
               )}
 
-              {/* Modal Body: Merged-Left / Split-Right Table + Optional Active-FWD File/Image Viewer Popover */}
+              {/* Modal Body: Horizontal Side-by-Side Comparison Matrix + Active-FWD File/Image Viewer Popover */}
               <div className="flex-1 min-h-0 flex overflow-hidden">
                 <div className="flex-1 min-w-0 overflow-auto p-4">
-                  <div className="agri-table-wrap">
-                    <table className="agri-table merged-split-table no-split-hover w-full">
+                  <div className="agri-table-wrap overflow-x-auto">
+                    <table className="agri-table merged-split-table no-split-hover w-full" style={{ minWidth: `${490 + fwdQuotes.length * 265}px` }}>
                       <thead className="sticky top-0 z-10">
                         <tr>
-                          <th className="text-left w-[320px] px-3">Công ty FWD · POD đề xuất · File báo giá</th>
-                          <th className="text-left w-[220px] px-3">Hạng mục chi phí</th>
-                          <th className="text-center w-[150px] px-2">
-                            Đơn giá / Thành tiền
-                            <span className="th-unit">(USD)</span>
+                          {/* Column 1: Cost Items (Sticky Left) */}
+                          <th className="text-left w-[225px] min-w-[225px] px-3 py-3 align-top sticky left-0 z-20 bg-[#547d59] border-r-2 border-[#186635]">
+                            <div className="text-xs font-extrabold text-[#fff5d6] uppercase">Hạng mục chi phí</div>
+                            <div className="text-[10px] font-normal text-[#d2ebe0] normal-case mt-1">
+                              So sánh ngang giữa Công ty Tự làm &amp; các báo giá FWD (USD)
+                            </div>
                           </th>
-                          <th className="text-left min-w-[230px] px-3">Ghi chú / Điều kiện báo giá</th>
+
+                          {/* Column 2: Công ty Tự làm (Baseline + Hybrid toggles) */}
+                          <th className="text-center w-[235px] min-w-[235px] px-3 py-2.5 align-top bg-[#3d6b4d] border-r-2 border-[#186635]">
+                            <div className="space-y-1.5 text-left normal-case">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="keep-badge-color px-2 py-0.5 rounded bg-[#07281c] text-[#f4d98a] font-extrabold text-[10.5px]">
+                                  Công ty Tự làm
+                                </span>
+                                <span className="font-mono font-black text-xs text-[#fff5d6]">
+                                  {mix.hasLcl ? 'LCL→FWD' : fmtUSD(costing.selfTotal || 0)}
+                                </span>
+                              </div>
+                              <div className="text-[10.5px] text-[#d2ebe0] leading-snug">
+                                Đơn giá chuẩn nội bộ · Tick từng dòng để chọn <strong>Kết hợp (Hybrid)</strong>
+                              </div>
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                <button
+                                  type="button"
+                                  disabled={mix.hasLcl || bookingChannelLock === 'FWD'}
+                                  onClick={() => {
+                                    setExecOption('SELF');
+                                    setSelfOceanChecked(true);
+                                    setSelfTruckChecked(true);
+                                    setSelfCustomsChecked(true);
+                                    setSelfPermitsChecked(true);
+                                    setBookingChannelLock('CARRIER');
+                                    onToast('success', 'Đã chọn phương án Công ty Tự làm 100%.');
+                                  }}
+                                  className={`px-2 py-1 rounded text-[10.5px] font-extrabold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                    execOption === 'SELF' && !mix.hasLcl
+                                      ? 'bg-[#f4d98a] text-[#07281c]'
+                                      : 'bg-[#0f4a33] text-[#fff5d6] border border-[#f4d98a]/40'
+                                  }`}
+                                >
+                                  Tự làm 100%
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setExecOption('HYBRID');
+                                    onToast('info', 'Đang bật chế độ Kết hợp (Hybrid) theo các mục đã tick.');
+                                  }}
+                                  className={`px-2 py-1 rounded text-[10.5px] font-extrabold cursor-pointer ${
+                                    execOption === 'HYBRID'
+                                      ? 'bg-[#f4d98a] text-[#07281c]'
+                                      : 'bg-[#0f4a33] text-[#fff5d6] border border-[#f4d98a]/40'
+                                  }`}
+                                >
+                                  Hybrid ({fmtUSD(costing.hybridTotal)})
+                                </button>
+                              </div>
+                            </div>
+                          </th>
+
+                          {/* Columns 3+: FWD #1, FWD #2, FWD #3... Side-by-Side */}
+                          {fwdQuotes.map((q, qIdx) => {
+                            const totalUsd = computeFwdItemTotal(q);
+                            const isCheapest = Boolean(cheapestFwdId && cheapestFwdId === q.id);
+                            const isScanning = scanningFwdId === q.id;
+                            const isPreviewActive = activePreviewFwdId === q.id;
+
+                            const handleReplyOrEmailFwd = () => {
+                              if (bookingChannelLock === 'CARRIER') {
+                                onToast('warning', 'Đang khóa theo kênh Hãng tàu. Bấm "Mở khóa / Chuyển sang FWD" ở trên trước khi chốt FWD.');
+                                return;
+                              }
+                              applyFwdQuoteToCosting(q);
+                              const to = (q.contactEmail || '').trim();
+                              const subj = q.quoteRef
+                                ? `Re: Quotation ${q.quoteRef} - Booking Confirmation (${selectedOrderId || 'RFQ'})`
+                                : `Booking Request - ${selectedOrderId || 'Export Shipment'} (${q.proposedPod || podFilter || 'POD TBC'})`;
+                              const body = [
+                                `Dear ${q.fwdName || 'Forwarder Team'},`,
+                                '',
+                                `We would like to confirm your quotation${q.quoteRef ? ` (${q.quoteRef})` : ''} for our shipment:`,
+                                `- Cargo Group: ${cargoGroupSummary}`,
+                                q.proposedPod ? `- Proposed POD: ${q.proposedPod}` : '',
+                                q.scheduleNote ? `- Schedule / ETD: ${q.scheduleNote}` : '',
+                                `- Quoted Total: ${fmtUSD(totalUsd)}`,
+                                '',
+                                'Please proceed to issue Booking Confirmation (BC), CFS warehouse address, and Cut-off times.',
+                                '',
+                                'Best regards,',
+                                'XNK & Logistics Department · GREEN AGRI-EXPORTS',
+                              ]
+                                .filter(Boolean)
+                                .join('\n');
+                              const gmailUrl = new URL('https://mail.google.com/mail/');
+                              gmailUrl.searchParams.set('view', 'cm');
+                              gmailUrl.searchParams.set('fs', '1');
+                              if (to) gmailUrl.searchParams.set('to', to);
+                              gmailUrl.searchParams.set('su', subj);
+                              gmailUrl.searchParams.set('body', body);
+                              window.open(gmailUrl.toString(), '_blank', 'noopener,noreferrer');
+                            };
+
+                            return (
+                              <th
+                                key={q.id}
+                                className="text-left w-[265px] min-w-[265px] px-2.5 py-2.5 align-top bg-[#487556] border-r border-[#186635]/70 normal-case"
+                              >
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="keep-badge-color px-2 py-0.5 rounded bg-[#07281c] text-[#f4d98a] font-mono text-[10.5px] font-extrabold">
+                                      FWD #{qIdx + 1}
+                                    </span>
+                                    {isCheapest && (
+                                      <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold">
+                                        ★ Rẻ nhất
+                                      </span>
+                                    )}
+                                    {fwdQuotes.length > 1 && (
+                                      <button
+                                        type="button"
+                                        title="Xóa cột FWD này"
+                                        onClick={() => {
+                                          setFwdQuotes((prev) => prev.filter((item) => item.id !== q.id));
+                                          if (activePreviewFwdId === q.id) setActivePreviewFwdId(null);
+                                        }}
+                                        className="p-1 rounded bg-[#8c3b3b] text-white hover:brightness-110 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <input
+                                    type="text"
+                                    value={q.fwdName}
+                                    placeholder="Tên công ty FWD..."
+                                    onChange={(e) => updateFwdQuote(q.id, { fwdName: e.target.value })}
+                                    className="w-full px-2 py-1 rounded border border-[#186635] bg-white text-[#07281c] text-xs font-bold"
+                                  />
+
+                                  <div className="grid grid-cols-2 gap-1">
+                                    <input
+                                      type="text"
+                                      value={q.proposedPod || ''}
+                                      placeholder="POD đề xuất..."
+                                      onChange={(e) => updateFwdQuote(q.id, { proposedPod: e.target.value })}
+                                      className="w-full px-1.5 py-0.5 rounded border border-[#186635]/60 bg-white/95 text-[#07281c] text-[10.5px]"
+                                    />
+                                    <input
+                                      type="email"
+                                      value={q.contactEmail || ''}
+                                      placeholder="Email FWD..."
+                                      onChange={(e) => updateFwdQuote(q.id, { contactEmail: e.target.value })}
+                                      className="w-full px-1.5 py-0.5 rounded border border-[#186635]/60 bg-white/95 text-[#07281c] text-[10.5px] font-mono"
+                                    />
+                                  </div>
+
+                                  <div className="grid grid-cols-2 gap-1">
+                                    <input
+                                      type="text"
+                                      value={q.scheduleNote}
+                                      placeholder="Tàu / ETD / Transit"
+                                      onChange={(e) => updateFwdQuote(q.id, { scheduleNote: e.target.value })}
+                                      className="w-full px-1.5 py-0.5 rounded border border-[#186635]/50 bg-white/90 text-[#07281c] text-[10.5px]"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={q.quoteRef}
+                                      placeholder="Số BG / Hiệu lực"
+                                      onChange={(e) => updateFwdQuote(q.id, { quoteRef: e.target.value })}
+                                      className="w-full px-1.5 py-0.5 rounded border border-[#186635]/50 bg-white/90 text-[#07281c] text-[10.5px] font-mono"
+                                    />
+                                  </div>
+
+                                  {/* Upload & Active-FWD Preview Trigger */}
+                                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                    <label className="keep-btn-style inline-flex items-center gap-1 px-2 py-1 rounded bg-[#07281c] text-[#f4d98a] text-[10.5px] font-bold cursor-pointer hover:brightness-110">
+                                      {isScanning ? (
+                                        <>
+                                          <Loader2 className="w-3 h-3 animate-spin" /> Đang quét...
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Upload className="w-3 h-3" /> Quét ảnh / File BG
+                                        </>
+                                      )}
+                                      <input
+                                        type="file"
+                                        accept=".jpg,.jpeg,.png,.pdf,.xlsx,.docx"
+                                        className="hidden"
+                                        disabled={isScanning}
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          e.target.value = '';
+                                          if (f) void handleScanFwdQuoteFile(q.id, f);
+                                        }}
+                                      />
+                                    </label>
+                                    {q.fileName && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setActivePreviewFwdId((cur) => (cur === q.id ? null : q.id))}
+                                        className={`keep-btn-style inline-flex items-center gap-1 px-2 py-1 rounded text-[10.5px] font-bold cursor-pointer border ${
+                                          isPreviewActive
+                                            ? 'bg-[#f4d98a] text-[#07281c] border-[#07281c]'
+                                            : 'bg-white text-[#0f4a33] border-[#186635]'
+                                        }`}
+                                      >
+                                        <Eye className="w-3 h-3" /> {isPreviewActive ? 'Đang xem' : 'Xem file'}
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {/* Apply & Reply Email Buttons */}
+                                  <div className="grid grid-cols-2 gap-1 pt-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={bookingChannelLock === 'CARRIER'}
+                                      onClick={() => applyFwdQuoteToCosting(q)}
+                                      className="keep-btn-style px-2 py-1 rounded bg-[#16977f] text-white text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
+                                    >
+                                      <Check className="w-3 h-3" /> Áp dụng FWD
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={bookingChannelLock === 'CARRIER'}
+                                      onClick={handleReplyOrEmailFwd}
+                                      className="keep-btn-style px-2 py-1 rounded bg-[#f4d98a] text-[#07281c] text-[10.5px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer hover:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed"
+                                    >
+                                      <Mail className="w-3 h-3" /> Chốt &amp; Reply
+                                    </button>
+                                  </div>
+                                </div>
+                              </th>
+                            );
+                          })}
                         </tr>
                       </thead>
-                      <tbody>
-                        {fwdQuotes.map((q, qIdx) => {
-                          const totalUsd = computeFwdItemTotal(q);
-                          const isCheapest = Boolean(cheapestFwdId && cheapestFwdId === q.id);
-                          const isGroupAlt = qIdx % 2 === 1;
-                          const isScanning = scanningFwdId === q.id;
-                          const isPreviewActive = activePreviewFwdId === q.id;
 
-                          const feeRows: Array<{
-                            key: string;
-                            label: string;
-                            valKey: keyof MultiFwdQuoteItem;
-                            noteKey: keyof MultiFwdQuoteItem;
-                            placeholder: string;
-                            isTotalRow?: boolean;
-                          }> = [
+                      <tbody>
+                        {(
+                          [
                             {
                               key: 'ocean',
                               label: '1. Cước biển & Local / CFS',
-                              valKey: 'oceanLocalStr',
-                              noteKey: 'oceanLocalNote',
-                              placeholder: 'VD: 420.00',
+                              sub: 'Ocean Freight + CFS / THC / B/L / Local',
+                              valKey: 'oceanLocalStr' as const,
+                              noteKey: 'oceanLocalNote' as const,
+                              placeholder: '420.00',
+                              selfChecked: selfOceanChecked && !mix.hasLcl,
+                              selfDisabled: mix.hasLcl,
+                              onToggleSelf: (checked: boolean) => {
+                                setSelfOceanChecked(checked);
+                                setExecOption('HYBRID');
+                              },
+                              selfDisplay: mix.hasLcl ? 'LCL → FWD' : fmtUSD(costing.selfOceanTotal || 0),
                             },
                             {
                               key: 'truck',
-                              label: '2. Trucking nội địa / Giao CFS',
-                              valKey: 'truckingStr',
-                              noteKey: 'truckingNote',
-                              placeholder: 'VD: 160.00',
+                              label: '2. Trucking nội địa',
+                              sub: 'Vận chuyển nhà máy → Cảng / Kho CFS',
+                              valKey: 'truckingStr' as const,
+                              noteKey: 'truckingNote' as const,
+                              placeholder: '160.00',
+                              selfChecked: selfTruckChecked,
+                              selfDisabled: false,
+                              onToggleSelf: (checked: boolean) => {
+                                setSelfTruckChecked(checked);
+                                setExecOption('HYBRID');
+                                if (checked && selfTruckRate === 0 && defaultTruckRate > 0) {
+                                  setSelfTruckRateStr(fmtDecimal(defaultTruckRate, 2));
+                                }
+                              },
+                              isSelfTruckInput: true,
                             },
                             {
                               key: 'customs',
                               label: '3. Hải quan Xuất khẩu',
-                              valKey: 'customsStr',
-                              noteKey: 'customsNote',
-                              placeholder: 'VD: 95.00',
+                              sub: 'Mở tờ khai, thông quan, kiểm hóa',
+                              valKey: 'customsStr' as const,
+                              noteKey: 'customsNote' as const,
+                              placeholder: '95.00',
+                              selfChecked: selfCustomsChecked,
+                              selfDisabled: false,
+                              onToggleSelf: (checked: boolean) => {
+                                setSelfCustomsChecked(checked);
+                                setExecOption('HYBRID');
+                              },
+                              selfDisplay: fmtUSD(customsSplit.customsExportUsd),
                             },
                             {
                               key: 'permits',
                               label: '4. Giấy phép (KD / C/O / Hun trùng)',
-                              valKey: 'permitsStr',
-                              noteKey: 'permitsNote',
-                              placeholder: 'VD: 120.00',
+                              sub: 'Kiểm dịch thực vật, C/O, Hun trùng',
+                              valKey: 'permitsStr' as const,
+                              noteKey: 'permitsNote' as const,
+                              placeholder: '120.00',
+                              selfChecked: selfPermitsChecked,
+                              selfDisabled: false,
+                              onToggleSelf: (checked: boolean) => {
+                                setSelfPermitsChecked(checked);
+                                setExecOption('HYBRID');
+                              },
+                              selfDisplay: fmtUSD(customsSplit.permitsUsd),
                             },
                             {
                               key: 'other',
-                              label: '5. Phụ phí khác & Tổng FWD',
-                              valKey: 'otherSurchargeStr',
-                              noteKey: 'otherSurchargeNote',
-                              placeholder: 'VD: 0.00',
-                              isTotalRow: true,
+                              label: '5. Phụ phí khác',
+                              sub: 'Phụ phí phát sinh ngoài 4 nhóm trên',
+                              valKey: 'otherSurchargeStr' as const,
+                              noteKey: 'otherSurchargeNote' as const,
+                              placeholder: '0.00',
+                              selfChecked: false,
+                              selfDisabled: true,
+                              onToggleSelf: () => {},
+                              selfDisplay: '$0.00',
                             },
-                          ];
+                          ]
+                        ).map((row, rIdx) => (
+                          <tr key={row.key} className={rIdx % 2 === 1 ? 'is-group-alt' : ''}>
+                            {/* Col 1: Cost Item */}
+                            <td className="merged-cell text-left px-3 py-2.5 sticky left-0 z-10 border-r-2 border-[#186635]">
+                              <div className="font-extrabold text-xs text-[#07281c]">{row.label}</div>
+                              <div className="text-[10.5px] opacity-75">{row.sub}</div>
+                            </td>
 
-                          return feeRows.map((fr, rIdx) => (
-                            <tr
-                              key={`${q.id}-${fr.key}`}
-                              className={`${isGroupAlt ? 'is-group-alt' : ''} ${
-                                rIdx === 0 ? 'schedule-group-start' : 'schedule-sub-row'
-                              }`}
-                            >
-                              {rIdx === 0 && (
-                                <td rowSpan={feeRows.length} className="merged-cell align-top p-3 text-left">
-                                  <div className="space-y-2">
-                                    <div className="flex items-center justify-between gap-1.5">
-                                      <span className="keep-badge-color px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-mono text-[10.5px] font-extrabold">
-                                        FWD #{qIdx + 1}
-                                      </span>
-                                      {isCheapest && (
-                                        <span className="keep-badge-color px-2 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10.5px] font-extrabold">
-                                          ★ Rẻ nhất ({fmtUSD(totalUsd)})
-                                        </span>
-                                      )}
-                                      {fwdQuotes.length > 1 && (
-                                        <button
-                                          type="button"
-                                          title="Xóa dòng FWD này"
-                                          onClick={() => {
-                                            setFwdQuotes((prev) => prev.filter((item) => item.id !== q.id));
-                                            if (activePreviewFwdId === q.id) setActivePreviewFwdId(null);
-                                          }}
-                                          className="p-1 rounded bg-[#8c3b3b]/90 text-white hover:bg-[#8c3b3b] cursor-pointer"
-                                        >
-                                          <Trash2 className="w-3 h-3" />
-                                        </button>
-                                      )}
-                                    </div>
+                            {/* Col 2: Công ty Tự làm */}
+                            <td className="split-cell text-center px-3 py-2 border-r-2 border-[#186635]">
+                              <div className="flex items-center justify-center gap-2">
+                                {!row.selfDisabled && (
+                                  <input
+                                    type="checkbox"
+                                    title="Tick để Công ty tự làm hạng mục này (Hybrid)"
+                                    checked={row.selfChecked}
+                                    onChange={(e) => row.onToggleSelf(e.target.checked)}
+                                    className="accent-[#0f4a33] cursor-pointer"
+                                  />
+                                )}
+                                {row.isSelfTruckInput ? (
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder={defaultTruckRate > 0 ? fmtDecimal(defaultTruckRate, 2) : '180.00'}
+                                    value={selfTruckRateStr !== '' ? selfTruckRateStr : defaultTruckRate > 0 ? fmtDecimal(defaultTruckRate, 2) : ''}
+                                    onChange={(e) => setSelfTruckRateStr(e.target.value)}
+                                    className="w-24 px-2 py-1 rounded border border-[#186635]/60 bg-white text-[#07281c] text-center font-mono font-bold text-xs"
+                                  />
+                                ) : (
+                                  <span className="font-mono font-bold text-xs text-[#07281c] whitespace-nowrap">
+                                    {row.selfDisplay}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
 
-                                    <div>
-                                      <label className="block text-[10px] font-bold uppercase opacity-75 mb-0.5">
-                                        Tên công ty FWD
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={q.fwdName}
-                                        placeholder="VD: ITL / Kuehne+Nagel / Gemadept..."
-                                        onChange={(e) => updateFwdQuote(q.id, { fwdName: e.target.value })}
-                                        className="w-full px-2 py-1 rounded border border-[#186635]/60 bg-white text-[#07281c] text-xs font-bold"
-                                      />
-                                    </div>
-
-                                    <div className="grid grid-cols-1 gap-1.5">
-                                      <div className="grid grid-cols-2 gap-1.5">
-                                        <input
-                                          type="text"
-                                          value={q.proposedPod || ''}
-                                          placeholder="POD FWD đề xuất (VD: Tokyo)"
-                                          onChange={(e) => updateFwdQuote(q.id, { proposedPod: e.target.value })}
-                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px]"
-                                        />
-                                        <input
-                                          type="email"
-                                          value={q.contactEmail || ''}
-                                          placeholder="Email FWD (nếu có)"
-                                          onChange={(e) => updateFwdQuote(q.id, { contactEmail: e.target.value })}
-                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px] font-mono"
-                                        />
-                                      </div>
-                                      <input
-                                        type="text"
-                                        value={q.scheduleNote}
-                                        placeholder="Tuyến / Hãng tàu / ETD / Transit..."
-                                        onChange={(e) => updateFwdQuote(q.id, { scheduleNote: e.target.value })}
-                                        className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px]"
-                                      />
-                                      <div className="grid grid-cols-2 gap-1.5">
-                                        <input
-                                          type="text"
-                                          value={q.quoteRef}
-                                          placeholder="Số báo giá / Hiệu lực"
-                                          onChange={(e) => updateFwdQuote(q.id, { quoteRef: e.target.value })}
-                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px] font-mono"
-                                        />
-                                        <input
-                                          type="text"
-                                          value={q.currencyBasis}
-                                          placeholder="Đơn vị tính (W/M, Cont...)"
-                                          onChange={(e) => updateFwdQuote(q.id, { currencyBasis: e.target.value })}
-                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px]"
-                                        />
-                                      </div>
-                                    </div>
-
-                                    {/* AI/OCR File Upload & Active-FWD Popover Trigger */}
-                                    <div className="pt-1 border-t border-[#186635]/25 space-y-1.5">
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        <label className="keep-btn-style inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold cursor-pointer hover:bg-[#07281c]">
-                                          {isScanning ? (
-                                            <>
-                                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang quét AI...
-                                            </>
-                                          ) : (
-                                            <>
-                                              <Upload className="w-3.5 h-3.5" /> Quét ảnh / file BG
-                                            </>
-                                          )}
-                                          <input
-                                            type="file"
-                                            accept=".jpg,.jpeg,.png,.pdf,.xlsx,.docx"
-                                            className="hidden"
-                                            disabled={isScanning}
-                                            onChange={(e) => {
-                                              const f = e.target.files?.[0];
-                                              e.target.value = '';
-                                              if (f) void handleScanFwdQuoteFile(q.id, f);
-                                            }}
-                                          />
-                                        </label>
-
-                                        {q.fileName && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setActivePreviewFwdId((cur) => (cur === q.id ? null : q.id))
-                                            }
-                                            className={`keep-btn-style inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
-                                              isPreviewActive
-                                                ? 'bg-[#f4d98a] text-[#07281c] border-[#07281c]'
-                                                : 'bg-white text-[#0f4a33] border-[#186635]'
-                                            }`}
-                                          >
-                                            <Eye className="w-3 h-3" />
-                                            {isPreviewActive ? 'Đang xem file' : 'Xem file đính kèm'}
-                                          </button>
-                                        )}
-                                      </div>
-                                      {q.fileName && (
-                                        <div className="text-[10.5px] font-mono truncate opacity-85 flex items-center gap-1">
-                                          <FileText className="w-3 h-3 shrink-0" />
-                                          <span className="truncate">{q.fileName}</span>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    {/* Total & Apply Button */}
-                                    <div className="pt-1.5 border-t border-[#186635]/25 flex items-center justify-between gap-2">
-                                      <div>
-                                        <div className="text-[10px] uppercase font-bold opacity-75">Tổng FWD</div>
-                                        <div className="font-mono font-black text-sm text-[#07281c] whitespace-nowrap">
-                                          {fmtUSD(totalUsd)}
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        disabled={bookingChannelLock === 'CARRIER'}
-                                        onClick={() => applyFwdQuoteToCosting(q)}
-                                        className="keep-btn-style px-3 py-1.5 rounded-lg bg-[#16977f] text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
-                                      >
-                                        {bookingChannelLock === 'CARRIER' ? (
-                                          <>
-                                            <Lock className="w-3 h-3" /> Đang khóa Hãng tàu
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Check className="w-3.5 h-3.5" /> Áp dụng FWD này
-                                          </>
-                                        )}
-                                      </button>
-                                    </div>
-                                  </div>
-                                </td>
-                              )}
-
-                              <td className="split-cell text-left px-3 py-2 font-semibold text-xs">
-                                {fr.label}
+                            {/* Cols 3+: FWD #1, #2, #3... */}
+                            {fwdQuotes.map((q) => (
+                              <td key={`${q.id}-${row.key}`} className="split-cell px-2.5 py-2 border-r border-[#186635]/30">
+                                <div className="space-y-1">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder={`$ ${row.placeholder}`}
+                                    value={String(q[row.valKey] || '')}
+                                    onChange={(e) => updateFwdQuote(q.id, { [row.valKey]: e.target.value })}
+                                    className="w-full px-2 py-1 rounded border border-[#186635]/60 bg-white text-[#07281c] text-center font-mono font-bold text-xs"
+                                  />
+                                  <input
+                                    type="text"
+                                    placeholder="Ghi chú hạng mục..."
+                                    value={String(q[row.noteKey] || '')}
+                                    onChange={(e) => updateFwdQuote(q.id, { [row.noteKey]: e.target.value })}
+                                    className="w-full px-1.5 py-0.5 rounded border border-[#186635]/25 bg-white/80 text-[#07281c] text-[10.5px]"
+                                  />
+                                </div>
                               </td>
-                              <td className="split-cell text-center px-2 py-1.5">
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  placeholder={fr.placeholder}
-                                  value={String(q[fr.valKey] || '')}
-                                  onChange={(e) => updateFwdQuote(q.id, { [fr.valKey]: e.target.value })}
-                                  className="w-28 px-2 py-1 rounded border border-[#186635]/60 bg-white text-[#07281c] text-center font-mono font-bold text-xs"
-                                />
-                                {fr.isTotalRow && (
-                                  <div className="mt-1 font-mono text-[11px] font-extrabold text-[#0f4a33] whitespace-nowrap">
-                                    Tổng: {fmtUSD(totalUsd)}
+                            ))}
+                          </tr>
+                        ))}
+
+                        {/* Summary Row: TỔNG CHI PHÍ */}
+                        <tr className="schedule-group-start">
+                          <td className="merged-cell text-left px-3 py-3 sticky left-0 z-10 border-r-2 border-[#186635] !bg-[#0f4a33] !text-[#fff5d6]">
+                            <div className="font-extrabold text-xs uppercase text-[#f4d98a]">TỔNG CHI PHÍ (USD)</div>
+                            <div className="text-[10px] opacity-85">So sánh trực tiếp toàn bộ lô hàng</div>
+                          </td>
+                          <td className="split-cell text-center px-3 py-3 border-r-2 border-[#186635] !bg-[#d7eee4]">
+                            <div className="font-mono font-black text-sm text-[#07281c] whitespace-nowrap">
+                              {mix.hasLcl ? 'LCL → FWD' : fmtUSD(costing.selfTotal || 0)}
+                            </div>
+                            <div className="text-[10px] font-bold text-[#0f4a33]">
+                              Hybrid: {fmtUSD(costing.hybridTotal)}
+                            </div>
+                          </td>
+                          {fwdQuotes.map((q) => {
+                            const totalUsd = computeFwdItemTotal(q);
+                            const isCheapest = Boolean(cheapestFwdId && cheapestFwdId === q.id);
+                            const diffVsSelf = !mix.hasLcl && (costing.selfTotal || 0) > 0 && totalUsd > 0
+                              ? totalUsd - (costing.selfTotal || 0)
+                              : null;
+                            return (
+                              <td
+                                key={`${q.id}-total`}
+                                className={`split-cell text-center px-2.5 py-3 border-r border-[#186635]/30 ${
+                                  isCheapest ? '!bg-[#f4d98a]/45' : '!bg-[#e6f5ee]'
+                                }`}
+                              >
+                                <div className="font-mono font-black text-sm text-[#07281c] whitespace-nowrap">
+                                  {fmtUSD(totalUsd)}
+                                </div>
+                                {isCheapest && (
+                                  <div className="text-[10px] font-extrabold text-[#0f4a33]">★ Phương án FWD rẻ nhất</div>
+                                )}
+                                {diffVsSelf !== null && (
+                                  <div className={`text-[10px] font-mono font-bold ${diffVsSelf <= 0 ? 'text-[#0f4a33]' : 'text-[#8c3b3b]'}`}>
+                                    {diffVsSelf <= 0 ? `Tiết kiệm ${fmtUSD(Math.abs(diffVsSelf))}` : `Cao hơn Tự làm +${fmtUSD(diffVsSelf)}`}
                                   </div>
                                 )}
                               </td>
-                              <td className="split-cell text-left px-3 py-1.5">
-                                <input
-                                  type="text"
-                                  value={String(q[fr.noteKey] || '')}
-                                  onChange={(e) => updateFwdQuote(q.id, { [fr.noteKey]: e.target.value })}
-                                  className="w-full px-2 py-1 rounded border border-[#186635]/35 bg-white/90 text-[#07281c] text-[11px]"
-                                />
-                              </td>
-                            </tr>
-                          ));
-                        })}
+                            );
+                          })}
+                        </tr>
                       </tbody>
                     </table>
                   </div>
