@@ -206,6 +206,16 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [lclRateStr, setLclRateStr] = useState('65.00');
   const lclRate = parseLocaleNumber(lclRateStr);
 
+  // Three-Layer LCL Preliminary Costing & Guardrails (overridden once real FWD quote is applied)
+  const [lclCbmBufferPctStr, setLclCbmBufferPctStr] = useState('8'); // +5% to +10% CFS/pallet volume buffer
+  const [lclSafetyVarPctOverride, setLclSafetyVarPctOverride] = useState(''); // blank = auto by Incoterm & Dry/Reefer
+  const [lclBlDocFeeStr, setLclBlDocFeeStr] = useState('40'); // fixed per-shipment B/L & Doc fee
+  const [lclFixedContingencyStr, setLclFixedContingencyStr] = useState('50'); // flat port/customs inspection contingency
+  const [lclInsRouteRiskBuffer, setLclInsRouteRiskBuffer] = useState(false); // optional +0.05% route risk buffer on CIF/CIP
+  const [lclFxBufferPctStr, setLclFxBufferPctStr] = useState('1.2'); // +1% to +1.5% (+200-300 VND/USD) FX buffer
+  const [quoteValidityDaysStr, setQuoteValidityDaysStr] = useState('10'); // 7-15 days validity guardrail
+  const [appliedFwdName, setAppliedFwdName] = useState('');
+
   // Route & Schedule
   const [countryFilter, setCountryFilter] = useState('');
   const [podFilter, setPodFilter] = useState('');
@@ -630,7 +640,118 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     [insBaseCode, insAddons, recIncoterm, data.pricingRates]
   );
 
-  // Final Calculations for Khung 4 (Exact Incoterms 2020, Insurance 110% & Selected Self/Hybrid/FWD Costs)
+  // Three-Layer LCL Preliminary Costing Engine (when under 1 container < 15 CBM & no real FWD quote applied yet)
+  const lclPrelim = useMemo(() => {
+    const totalCbm = palletPool.totalCbm;
+    const totalTons = palletPool.totalGrossWeightKg / 1000;
+    const isHeavyCargo = totalTons > 14;
+    const isUnderOneContainer =
+      mix.hasLcl || (mix.total === 0 && !isHeavyCargo && totalCbm > 0 && totalCbm <= 15);
+    const hasRealFwdOverride = fwdOcean > 0 || Boolean(appliedFwdName);
+    const isPrelimActive = isUnderOneContainer && !hasRealFwdOverride;
+
+    const isColdCargo =
+      mix.reefer > 0 ||
+      itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
+
+    const rawCbm = mix.hasLcl ? mix.lclCbm : totalCbm;
+    const rawTons = (mix.hasLcl ? mix.lclWeightKg : palletPool.totalGrossWeightKg) / 1000;
+    const cbmBufferPct = Math.max(0, parseLocaleNumber(lclCbmBufferPctStr));
+    const bufferedCbm = rawCbm > 0 ? Math.ceil(rawCbm * (1 + cbmBufferPct / 100)) : 0;
+    const bufferedWm = rawCbm > 0 || rawTons > 0 ? Math.max(1, Math.max(rawTons, bufferedCbm)) : 0;
+
+    // Auto safety variance by Incoterm & Cold/Dry temperature group
+    const isCfrOrCif =
+      recIncoterm === 'CFR' || recIncoterm === 'CIF' || recIncoterm === 'CPT' || recIncoterm === 'CIP';
+    const autoSafetyVarPct = isColdCargo ? 30 : isCfrOrCif ? 25 : 18;
+    const autoSafetyRangeLabel = isColdCargo
+      ? '+25% – +35% (Reefer / Đông lạnh)'
+      : isCfrOrCif
+      ? '+20% – +30% (CFR / CIF Hàng khô)'
+      : '+15% – +20% (FOB / FCA Hàng khô)';
+    const safetyVarPct =
+      lclSafetyVarPctOverride.trim() !== ''
+        ? Math.max(0, parseLocaleNumber(lclSafetyVarPctOverride))
+        : autoSafetyVarPct;
+
+    const fxBufferPct = Math.max(0, parseLocaleNumber(lclFxBufferPctStr));
+
+    // Layer A: Volume-Variable Costs (Ocean + CFS + Domestic Trucking with W/M buffer & safety variance)
+    const unitBasisQty =
+      lclBasis === 'CBM' ? bufferedCbm : lclBasis === 'TON' ? Math.max(1, rawTons) : bufferedWm;
+    const baseOceanCfsUsd = Math.round(unitBasisQty * (lclRate > 0 ? lclRate : 65) * 100) / 100;
+    const baseTruckUsd = selfTruckRate > 0 ? selfTruckRate : defaultTruckRate;
+    const layerAOceanCfsUsd = Math.round(baseOceanCfsUsd * (1 + safetyVarPct / 100) * 100) / 100;
+    const layerATruckUsd =
+      Math.round(baseTruckUsd * (1 + safetyVarPct / 100) * (1 + fxBufferPct / 100) * 100) / 100;
+    const layerATotalUsd = Math.round((layerAOceanCfsUsd + layerATruckUsd) * 100) / 100;
+
+    // Layer B: Fixed Per-Shipment Costs (DO NOT multiply by W/M or % of CBM!)
+    const fixedBlDocUsd = Math.max(0, parseLocaleNumber(lclBlDocFeeStr));
+    const fixedCustomsUsd = customsSplit.customsExportUsd;
+    const fixedPermitsUsd = customsSplit.permitsUsd;
+    const fixedContingencyUsd = Math.max(0, parseLocaleNumber(lclFixedContingencyStr));
+    const layerBBaseUsd =
+      Math.round((fixedBlDocUsd + fixedCustomsUsd + fixedPermitsUsd + fixedContingencyUsd) * 100) / 100;
+    const layerBTotalUsd = Math.round(layerBBaseUsd * (1 + fxBufferPct / 100) * 100) / 100;
+
+    const prelimTotalLogisticsUsd = Math.round((layerATotalUsd + layerBTotalUsd) * 100) / 100;
+
+    return {
+      isUnderOneContainer,
+      hasRealFwdOverride,
+      isPrelimActive,
+      isColdCargo,
+      isCfrOrCif,
+      rawCbm,
+      rawTons,
+      cbmBufferPct,
+      bufferedCbm,
+      bufferedWm,
+      autoSafetyVarPct,
+      autoSafetyRangeLabel,
+      safetyVarPct,
+      fxBufferPct,
+      baseOceanCfsUsd,
+      baseTruckUsd,
+      layerAOceanCfsUsd,
+      layerATruckUsd,
+      layerATotalUsd,
+      fixedBlDocUsd,
+      fixedCustomsUsd,
+      fixedPermitsUsd,
+      fixedContingencyUsd,
+      layerBBaseUsd,
+      layerBTotalUsd,
+      prelimTotalLogisticsUsd,
+    };
+  }, [
+    palletPool.totalCbm,
+    palletPool.totalGrossWeightKg,
+    mix.hasLcl,
+    mix.total,
+    mix.reefer,
+    mix.lclCbm,
+    mix.lclWeightKg,
+    fwdOcean,
+    appliedFwdName,
+    itemsState,
+    data.products,
+    lclCbmBufferPctStr,
+    lclSafetyVarPctOverride,
+    lclFxBufferPctStr,
+    lclBasis,
+    lclRate,
+    selfTruckRate,
+    defaultTruckRate,
+    lclBlDocFeeStr,
+    customsSplit.customsExportUsd,
+    customsSplit.permitsUsd,
+    lclFixedContingencyStr,
+    recIncoterm,
+  ]);
+
+  // Final Calculations for Khung 4 (Exact Incoterms 2020, Insurance 110% & Selected Self/Hybrid/FWD or 3-Layer LCL Prelim)
   const costing = useMemo(() => {
     const goodsAndPack = goodsCost + effectivePackingCost;
     const exwSell = Math.round(goodsAndPack * (1 + marginPct / 100) * 100) / 100;
@@ -660,26 +781,33 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     const hybridPermits = selfPermitsChecked ? selfPermitsVal : effFwdPermits;
     const hybridTotal = Math.round((hybridOcean + hybridTruck + hybridCustoms + hybridPermits) * 100) / 100;
 
-    // Feed selected execution option into active costing components
-    const activeTrucking =
-      execOption === 'SELF'
-        ? effSelfTruckVal
-        : execOption === 'FWD_ALL'
-        ? effFwdTruck
-        : hybridTruck;
-    const activeCustoms =
-      execOption === 'SELF'
-        ? selfCustomsVal + selfPermitsVal
-        : execOption === 'FWD_ALL'
-        ? effFwdCustoms + effFwdPermits
-        : hybridCustoms + hybridPermits;
+    // Feed selected execution option (or 3-Layer LCL Preliminary Engine when under 1 container & no real FWD quote yet)
     const useFwdOceanLine =
       (execOption === 'FWD_ALL' && fwdOcean > 0) ||
       (execOption === 'HYBRID' && (!selfOceanChecked || mix.hasLcl) && fwdOcean > 0) ||
       (mix.hasLcl && fwdOcean > 0 && selfOceanBase === 0);
-    const activeLocal = useFwdOceanLine ? 0 : fullLocalTotal;
-    const activeOcean = useFwdOceanLine ? fwdOcean : schOcean;
-    const activeSurcharge = useFwdOceanLine ? 0 : schSurcharge;
+
+    const activeTrucking = lclPrelim.isPrelimActive
+      ? lclPrelim.layerATruckUsd
+      : execOption === 'SELF'
+      ? effSelfTruckVal
+      : execOption === 'FWD_ALL'
+      ? effFwdTruck
+      : hybridTruck;
+    const activeCustoms = lclPrelim.isPrelimActive
+      ? lclPrelim.layerBTotalUsd
+      : execOption === 'SELF'
+      ? selfCustomsVal + selfPermitsVal
+      : execOption === 'FWD_ALL'
+      ? effFwdCustoms + effFwdPermits
+      : hybridCustoms + hybridPermits;
+    const activeLocal = lclPrelim.isPrelimActive || useFwdOceanLine ? 0 : fullLocalTotal;
+    const activeOcean = lclPrelim.isPrelimActive
+      ? lclPrelim.layerAOceanCfsUsd
+      : useFwdOceanLine
+      ? fwdOcean
+      : schOcean;
+    const activeSurcharge = lclPrelim.isPrelimActive || useFwdOceanLine ? 0 : schSurcharge;
 
     const originCharges = activeTrucking + activeLocal + activeCustoms;
     const fobSell = Math.round((exwSell + originCharges) * 100) / 100;
@@ -691,18 +819,19 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     const defaultCipPct = toNum(insuranceCatalog.byCode['INS-ICC-A']?.standard_rate) || 0.25;
     const defaultFrzPct = toNum(insuranceCatalog.byCode['INS-FRZ-A']?.standard_rate) || 0.35;
     const isColdCargo = mix.reefer > 0 || itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
+    const routeRiskAddonPct = lclInsRouteRiskBuffer ? 0.05 : 0;
     const cifRatePct =
-      recIncoterm === 'CIF' && selectedInsRatePct > 0
+      (recIncoterm === 'CIF' && selectedInsRatePct > 0
         ? selectedInsRatePct
         : isColdCargo
         ? defaultFrzPct
-        : defaultCifPct;
+        : defaultCifPct) + routeRiskAddonPct;
     const cipRatePct =
-      recIncoterm === 'CIP' && selectedInsRatePct > 0
+      (recIncoterm === 'CIP' && selectedInsRatePct > 0
         ? selectedInsRatePct
         : isColdCargo
         ? defaultFrzPct
-        : defaultCipPct;
+        : defaultCipPct) + routeRiskAddonPct;
     const insCif = computeInsurancePremiumExact(cfrSell, cifRatePct);
     const insCip = computeInsurancePremiumExact(cfrSell, cipRatePct);
     const cifSell = Math.round((cfrSell + insCif) * 100) / 100;
@@ -758,7 +887,13 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     ) / 100;
     const floorPrice = manualFloorPrice !== '' ? toNum(manualFloorPrice) : computedFloor;
 
-    const internalCost = execOption === 'SELF' && selfTotal !== null ? selfTotal : execOption === 'HYBRID' ? hybridTotal : fwdAllTotal;
+    const internalCost = lclPrelim.isPrelimActive
+      ? lclPrelim.prelimTotalLogisticsUsd
+      : execOption === 'SELF' && selfTotal !== null
+      ? selfTotal
+      : execOption === 'HYBRID'
+      ? hybridTotal
+      : fwdAllTotal;
     const buyerCharge = Math.round(totalFreightLocal * 100) / 100;
     const internalProfit = Math.round((buyerCharge - internalCost) * 100) / 100;
 
@@ -794,7 +929,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     fwdTruck, fullLocalTotal, customsSplit, schOceanRes, mix.hasLcl, mix.reefer, itemsState, data.products, fwdOcean,
     insuranceCatalog, recIncoterm, selectedInsRatePct, includeFreight, destExtra, importDutyUsd,
     includeInsurance, manualInsurance, minMarginPct, manualFloorPrice, fwdCustoms, fwdPermits,
-    selfOceanChecked, selfCustomsChecked, selfPermitsChecked, execOption,
+    selfOceanChecked, selfCustomsChecked, selfPermitsChecked, execOption, lclPrelim, lclInsRouteRiskBuffer,
   ]);
 
   const applyIncotermToKhung4 = (code: string) => {
@@ -1003,6 +1138,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
         use_pallet: usePallet,
         lcl_basis: lclBasis,
         lcl_rate: lclRate,
+        validity_days: Math.min(15, Math.max(7, Math.round(parseLocaleNumber(quoteValidityDaysStr) || 10))),
         note: calcNote,
       };
       await onSaveProposal(proposal, extraMeta, JSON.stringify(itemsState));
@@ -1135,11 +1271,12 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     if (customsVal > 0) setFwdCustomsStr(fmtDecimal(customsVal, 2));
     if (permitsVal > 0) setFwdPermitsStr(fmtDecimal(permitsVal, 2));
 
+    setAppliedFwdName(q.fwdName?.trim() || 'FWD');
     setShowFwdCompare(true);
     setExecOption(mix.hasLcl ? 'FWD_ALL' : 'HYBRID');
     setBookingChannelLock('FWD');
     setMultiFwdModalOpen(false);
-    onToast('success', `Đã áp dụng báo giá từ ${q.fwdName || 'FWD'} và khóa chéo kênh Hãng tàu trực tiếp (có thể mở khóa bất cứ lúc nào).`);
+    onToast('success', `Đã áp dụng giá thực tế từ ${q.fwdName || 'FWD'} (ghi đè dự toán sơ bộ 3 lớp) và khóa chéo kênh Hãng tàu trực tiếp.`);
   };
 
   const handleResetMultiFwdData = () => {
@@ -2047,29 +2184,194 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               {insClauseEng && <div className="text-[11px] text-[#0f4a33] font-semibold">Điều khoản HĐ: {insClauseEng}</div>}
             </div>
 
-            {/* Compact Applied Logistics Cost Summary (Full multi-FWD comparison lives in the 85vw floating modal) */}
-            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-1.5">
+            {/* Compact Applied Logistics Cost Summary + 3-Layer LCL Preliminary Engine & Guardrails */}
+            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-extrabold text-[#07281c]">
                     Chi phí Logistics áp dụng
                   </span>
                   <span className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold text-[10.5px]">
-                    {execOption === 'SELF'
+                    {lclPrelim.isPrelimActive
+                      ? 'Dự toán sơ bộ LCL (3 lớp)'
+                      : lclPrelim.hasRealFwdOverride
+                      ? `Giá thực tế FWD: ${appliedFwdName || 'Đã áp dụng'}`
+                      : execOption === 'SELF'
                       ? '1. Công ty Tự làm'
                       : execOption === 'HYBRID'
                       ? '2. Kết hợp Tự làm + FWD'
                       : '3. Thuê FWD trọn gói'}
                   </span>
+                  {lclPrelim.isUnderOneContainer && lclPrelim.hasRealFwdOverride && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedFwdName('');
+                        setFwdOceanStr('');
+                        setFwdTruckStr('');
+                        setFwdCustomsStr('');
+                        setFwdPermitsStr('');
+                        setBookingChannelLock('NONE');
+                        onToast('info', 'Đã quay lại Dự toán sơ bộ LCL 3 lớp (chưa có báo giá FWD cuối).');
+                      }}
+                      className="px-2 py-0.5 rounded bg-[#d7eee4] text-[#07281c] border border-[#186635]/60 text-[10px] font-bold cursor-pointer hover:brightness-95"
+                    >
+                      Quay lại dự toán 3 lớp
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMultiFwdModalOpen(true)}
-                  className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
-                >
-                  <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD ({fwdQuotes.length})
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#07281c] bg-white/90 px-2 py-0.5 rounded border border-[#186635]/40">
+                    <span>Hiệu lực BG:</span>
+                    <input
+                      type="number"
+                      min={7}
+                      max={15}
+                      value={quoteValidityDaysStr}
+                      onChange={(e) => setQuoteValidityDaysStr(e.target.value)}
+                      className="w-10 text-center font-mono font-extrabold bg-transparent outline-none"
+                    />
+                    <span className="opacity-80">ngày (7–15d)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setMultiFwdModalOpen(true)}
+                    className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
+                  >
+                    <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD ({fwdQuotes.length})
+                  </button>
+                </div>
               </div>
+
+              {/* Three-Layer LCL Preliminary Costing Breakdown (only active when LCL < 15 CBM and no real FWD quote applied yet) */}
+              {lclPrelim.isPrelimActive && (
+                <div className="rounded-lg bg-[#d7eee4]/90 border border-[#186635]/50 p-2.5 space-y-2 text-[11px] text-[#07281c]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#186635]/25 pb-1.5">
+                    <span className="font-extrabold text-[#0f4a33]">
+                      Cơ chế Dự toán Sơ bộ LCL 3 Lớp (Tự ghi đè khi áp dụng báo giá FWD thực tế)
+                    </span>
+                    <span className="font-mono font-bold text-[10.5px] text-[#0f4a33]">
+                      {lclPrelim.autoSafetyRangeLabel}
+                    </span>
+                  </div>
+
+                  {/* Layer A: Volume-Variable Costs */}
+                  <div className="bg-white/80 rounded-md p-2 border border-[#186635]/25 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                      <span>Lớp A · Biến đổi theo W/M (Ocean + CFS + Trucking)</span>
+                      <span className="font-mono text-[#0f4a33] whitespace-nowrap">
+                        {fmtUSD(lclPrelim.layerATotalUsd)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+                      <label className="inline-flex items-center gap-1">
+                        <span>Đệm CBM (+5–10%):</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={lclCbmBufferPctStr}
+                          onChange={(e) => setLclCbmBufferPctStr(e.target.value)}
+                          className="w-11 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
+                        />
+                        <span>%</span>
+                      </label>
+                      <span className="font-mono">
+                        → CBM làm tròn: <strong>{fmtNumber(lclPrelim.bufferedCbm)}</strong> · W/M:{' '}
+                        <strong>{fmtDecimal(lclPrelim.bufferedWm, 2)}</strong>
+                      </span>
+                      <label className="inline-flex items-center gap-1">
+                        <span>Biên an toàn:</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder={String(lclPrelim.autoSafetyVarPct)}
+                          value={lclSafetyVarPctOverride !== '' ? lclSafetyVarPctOverride : String(lclPrelim.autoSafetyVarPct)}
+                          onChange={(e) => setLclSafetyVarPctOverride(e.target.value)}
+                          className="w-11 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
+                        />
+                        <span>%</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Layer B: Fixed Per-Shipment Costs */}
+                  <div className="bg-white/80 rounded-md p-2 border border-[#186635]/25 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                      <span>Lớp B · Cố định theo Lô (Không nhân W/M hay % CBM)</span>
+                      <span className="font-mono text-[#0f4a33] whitespace-nowrap">
+                        {fmtUSD(lclPrelim.layerBTotalUsd)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+                      <label className="inline-flex items-center gap-1">
+                        <span>B/L &amp; Doc ($):</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={lclBlDocFeeStr}
+                          onChange={(e) => setLclBlDocFeeStr(e.target.value)}
+                          className="w-14 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
+                        />
+                      </label>
+                      <span className="font-mono">
+                        HQ: <strong>{fmtUSD(lclPrelim.fixedCustomsUsd)}</strong> · Giấy phép (KD/C/O/HT):{' '}
+                        <strong>{fmtUSD(lclPrelim.fixedPermitsUsd)}</strong>
+                      </span>
+                      <label className="inline-flex items-center gap-1">
+                        <span>Dự phòng kiểm hóa ($):</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={lclFixedContingencyStr}
+                          onChange={(e) => setLclFixedContingencyStr(e.target.value)}
+                          className="w-14 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Layer C (Insurance Formula) + FX Buffer Guardrail */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-white/80 rounded-md p-2 border border-[#186635]/25 text-[10.5px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">Lớp C · Bảo hiểm (CIF/CIP):</span>
+                      <span className="font-mono opacity-85">V=((C+F)×1.1)/(1-R), I=R×V</span>
+                      <label className="inline-flex items-center gap-1 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={lclInsRouteRiskBuffer}
+                          onChange={(e) => {
+                            setManualInsurance('');
+                            setLclInsRouteRiskBuffer(e.target.checked);
+                          }}
+                          className="accent-[#0f4a33]"
+                        />
+                        <span>+0.05% rủi ro tuyến</span>
+                      </label>
+                    </div>
+                    <label className="inline-flex items-center gap-1 font-bold">
+                      <span>FX Buffer (+1–1.5%):</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={lclFxBufferPctStr}
+                        onChange={(e) => setLclFxBufferPctStr(e.target.value)}
+                        className="w-12 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
+                      />
+                      <span>%</span>
+                    </label>
+                  </div>
+
+                  {lclPrelim.isCfrOrCif && (
+                    <div className="text-[10.5px] font-semibold text-[#8c3b3b] flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Cảnh báo CFR/CIF hàng LCL: Cần nhắc khách hàng kiểm tra phí địa phương cảng đích (CFS / CIC / D/O) vì FWD thường thu phí đích cao hơn FCL.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="text-[11.5px] font-mono font-bold text-[#07281c] flex flex-wrap items-center justify-between gap-2">
                 <span>Chi phí Logistics nội bộ: <strong>{fmtUSD(costing.internalCost)}</strong></span>
                 <span>Chênh lệch cước: <strong>{fmtUSD(costing.internalProfit)}</strong></span>
