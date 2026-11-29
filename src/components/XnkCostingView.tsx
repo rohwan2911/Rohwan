@@ -1,5 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles, Send, Calculator, Check, Ship, Layers, ShieldCheck, Save, Eye } from 'lucide-react';
+import {
+  Sparkles,
+  Send,
+  Calculator,
+  Check,
+  Ship,
+  Layers,
+  ShieldCheck,
+  Save,
+  Eye,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+  ChevronDown,
+  ChevronUp,
+  Scale,
+  FileText,
+  Loader2,
+  AlertTriangle,
+} from 'lucide-react';
+import JSZip from 'jszip';
+import mammoth from 'mammoth';
 import type {
   AppDataState,
   OrderItem,
@@ -65,6 +87,90 @@ interface AiChatMessage {
   insuranceReason?: string;
 }
 
+interface MultiFwdQuoteItem {
+  id: string;
+  fwdName: string;
+  scheduleNote: string;
+  quoteRef: string;
+  currencyBasis: string;
+  oceanLocalStr: string;
+  oceanLocalNote: string;
+  truckingStr: string;
+  truckingNote: string;
+  customsStr: string;
+  customsNote: string;
+  permitsStr: string;
+  permitsNote: string;
+  otherSurchargeStr: string;
+  otherSurchargeNote: string;
+  fileName?: string;
+  fileMimeType?: string;
+  filePreviewUrl?: string;
+  extractedTextSnippet?: string;
+}
+
+function createBlankFwdQuote(idx: number): MultiFwdQuoteItem {
+  return {
+    id: `fwd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    fwdName: `FWD #${idx}`,
+    scheduleNote: '',
+    quoteRef: '',
+    currencyBasis: 'USD / Lô (hoặc W/M)',
+    oceanLocalStr: '',
+    oceanLocalNote: 'Ocean Freight + CFS/THC/B/L/Local',
+    truckingStr: '',
+    truckingNote: 'Trucking nội địa / Giao kho CFS',
+    customsStr: '',
+    customsNote: 'Thủ tục Hải quan Xuất khẩu',
+    permitsStr: '',
+    permitsNote: 'Kiểm dịch / C/O / Hun trùng',
+    otherSurchargeStr: '',
+    otherSurchargeNote: 'Phụ phí phát sinh khác (nếu có)',
+  };
+}
+
+function computeFwdItemTotal(item: MultiFwdQuoteItem): number {
+  return (
+    Math.round(
+      (parseLocaleNumber(item.oceanLocalStr) +
+        parseLocaleNumber(item.truckingStr) +
+        parseLocaleNumber(item.customsStr) +
+        parseLocaleNumber(item.permitsStr) +
+        parseLocaleNumber(item.otherSurchargeStr)) *
+        100
+    ) / 100
+  );
+}
+
+function parseFwdQuoteFallbackFromText(rawText: string, fileName: string) {
+  const txt = rawText || '';
+  const pickAmount = (re: RegExp): number => {
+    const m = txt.match(re);
+    if (!m) return 0;
+    const raw = (m[1] || m[2] || '').replace(/,/g, '');
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return n > 50000 ? Math.round((n / 25400) * 100) / 100 : n;
+  };
+  const ocean = pickAmount(/(?:ocean|freight|lcl|cfs|thc)[^\d$]{0,30}\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const truck = pickAmount(/(?:truck|trucking|pick\s*up|vận\s*tải)[^\d$]{0,30}\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const customs = pickAmount(/(?:customs|hải\s*quan|clearance)[^\d$]{0,30}\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const permits = pickAmount(/(?:phyto|c\/o|fumig|kiểm\s*dịch|hun\s*trùng)[^\d$]{0,30}\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const baseName = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  return {
+    fwdName: baseName ? baseName.slice(0, 48) : '',
+    scheduleNote: '',
+    quoteRef: '',
+    currencyBasis: 'USD (Tự nhận diện từ file)',
+    oceanLocalUsd: ocean,
+    truckingUsd: truck,
+    customsUsd: customs,
+    permitsUsd: permits,
+    otherSurchargeUsd: 0,
+    note: '',
+  };
+}
+
 export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   data,
   currentUser,
@@ -96,6 +202,58 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [podFilter, setPodFilter] = useState('');
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
   const [selectedScheduleRowKey, setSelectedScheduleRowKey] = useState('');
+  const [khung2Collapsed, setKhung2Collapsed] = useState(false);
+
+  // Multi-FWD Floating Comparison Modal (persisted per order_id in localStorage)
+  const [multiFwdModalOpen, setMultiFwdModalOpen] = useState(false);
+  const [fwdQuotes, setFwdQuotes] = useState<MultiFwdQuoteItem[]>(() => [
+    createBlankFwdQuote(1),
+    createBlankFwdQuote(2),
+  ]);
+  const [activePreviewFwdId, setActivePreviewFwdId] = useState<string | null>(null);
+  const [scanningFwdId, setScanningFwdId] = useState<string | null>(null);
+  const [confirmClearFwdModal, setConfirmClearFwdModal] = useState(false);
+  const [fwdStorageLoadedKey, setFwdStorageLoadedKey] = useState('');
+
+  const multiFwdStorageKey = `green_agri_multi_fwd_${selectedOrderId || 'draft'}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(multiFwdStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setFwdQuotes(parsed);
+          setActivePreviewFwdId(null);
+          setFwdStorageLoadedKey(multiFwdStorageKey);
+          return;
+        }
+      }
+    } catch {
+      // ignore corrupted local storage
+    }
+    setFwdQuotes([createBlankFwdQuote(1), createBlankFwdQuote(2)]);
+    setActivePreviewFwdId(null);
+    setFwdStorageLoadedKey(multiFwdStorageKey);
+  }, [multiFwdStorageKey]);
+
+  useEffect(() => {
+    if (fwdStorageLoadedKey !== multiFwdStorageKey) return;
+    try {
+      localStorage.setItem(multiFwdStorageKey, JSON.stringify(fwdQuotes));
+    } catch {
+      // If image dataURL exceeds localStorage quota, persist without oversized previewUrl
+      try {
+        const slim = fwdQuotes.map((q) => ({
+          ...q,
+          filePreviewUrl: q.filePreviewUrl && q.filePreviewUrl.length > 350_000 ? undefined : q.filePreviewUrl,
+        }));
+        localStorage.setItem(multiFwdStorageKey, JSON.stringify(slim));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }, [fwdQuotes, multiFwdStorageKey, fwdStorageLoadedKey]);
 
   // Incoterms 2020 selection
   const [proposedIncoterms, setProposedIncoterms] = useState<string[]>(['CIF']);
@@ -832,6 +990,149 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     }
   };
 
+  const updateFwdQuote = (id: string, patch: Partial<MultiFwdQuoteItem>) => {
+    setFwdQuotes((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  };
+
+  const handleScanFwdQuoteFile = async (fwdId: string, file: File) => {
+    const ext = file.name.toLowerCase().split('.').pop() || '';
+    const allowed = ['jpg', 'jpeg', 'png', 'pdf', 'xlsx', 'docx'];
+    if (!allowed.includes(ext)) {
+      onToast('warning', 'Chỉ hỗ trợ quét file báo giá định dạng .jpg, .png, .pdf, .xlsx, .docx.');
+      return;
+    }
+
+    setScanningFwdId(fwdId);
+    try {
+      let filePreviewUrl: string | undefined;
+      let fileBase64 = '';
+      let mimeType = file.type || '';
+      let extractedText = '';
+
+      if (ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'pdf') {
+        if (!mimeType) {
+          mimeType = ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : 'image/jpeg';
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Không đọc được file tải lên.'));
+          reader.readAsDataURL(file);
+        });
+        filePreviewUrl = dataUrl;
+        fileBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+      } else if (ext === 'docx') {
+        const buf = await file.arrayBuffer();
+        const res = await mammoth.convertToHtml({ arrayBuffer: buf });
+        extractedText = (res.value || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      } else if (ext === 'xlsx') {
+        const buf = await file.arrayBuffer();
+        const zip = await JSZip.loadAsync(buf);
+        const xmlParts: string[] = [];
+        const sharedXml = await zip.file('xl/sharedStrings.xml')?.async('string');
+        if (sharedXml) {
+          xmlParts.push(sharedXml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+        }
+        const sheetFiles = Object.keys(zip.files).filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k));
+        for (const sf of sheetFiles.slice(0, 3)) {
+          const sXml = await zip.file(sf)?.async('string');
+          if (sXml) xmlParts.push(sXml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+        }
+        extractedText = xmlParts.join('\n').trim();
+      }
+
+      // Immediately attach file metadata + preview so user can inspect right away
+      updateFwdQuote(fwdId, {
+        fileName: file.name,
+        fileMimeType: mimeType || ext,
+        filePreviewUrl,
+        extractedTextSnippet: extractedText ? extractedText.slice(0, 2000) : undefined,
+      });
+
+      // Call Gemini AI/OCR extraction endpoint
+      let parsed: any = null;
+      try {
+        const resp = await fetch('/api/gemini', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'extract_fwd_quote',
+            fileName: file.name,
+            fileBase64: fileBase64 || undefined,
+            mimeType: fileBase64 ? mimeType : undefined,
+            text: extractedText || undefined,
+          }),
+        });
+        const json = await resp.json();
+        if (resp.ok && json?.success && json?.extracted) {
+          parsed = json.extracted;
+        }
+      } catch {
+        // Fallback to local text parser below
+      }
+
+      if (!parsed) {
+        parsed = parseFwdQuoteFallbackFromText(extractedText, file.name);
+      }
+
+      setFwdQuotes((prev) =>
+        prev.map((q) => {
+          if (q.id !== fwdId) return q;
+          return {
+            ...q,
+            fwdName: parsed.fwdName?.trim() ? parsed.fwdName.trim() : q.fwdName,
+            scheduleNote: parsed.scheduleNote?.trim() ? parsed.scheduleNote.trim() : q.scheduleNote,
+            quoteRef: parsed.quoteRef?.trim() ? parsed.quoteRef.trim() : q.quoteRef,
+            currencyBasis: parsed.currencyBasis?.trim() ? parsed.currencyBasis.trim() : q.currencyBasis,
+            oceanLocalStr: toNum(parsed.oceanLocalUsd) > 0 ? fmtDecimal(toNum(parsed.oceanLocalUsd), 2) : q.oceanLocalStr,
+            truckingStr: toNum(parsed.truckingUsd) > 0 ? fmtDecimal(toNum(parsed.truckingUsd), 2) : q.truckingStr,
+            customsStr: toNum(parsed.customsUsd) > 0 ? fmtDecimal(toNum(parsed.customsUsd), 2) : q.customsStr,
+            permitsStr: toNum(parsed.permitsUsd) > 0 ? fmtDecimal(toNum(parsed.permitsUsd), 2) : q.permitsStr,
+            otherSurchargeStr: toNum(parsed.otherSurchargeUsd) > 0 ? fmtDecimal(toNum(parsed.otherSurchargeUsd), 2) : q.otherSurchargeStr,
+            otherSurchargeNote: parsed.note?.trim() ? parsed.note.trim() : q.otherSurchargeNote,
+          };
+        })
+      );
+      setActivePreviewFwdId(fwdId);
+      onToast('success', `Đã quét file ${file.name} và điền sẵn giá nháp (bạn có thể chỉnh sửa tự do mọi ô).`);
+    } catch (err: any) {
+      onToast('error', err?.message || 'Lỗi đọc file báo giá FWD.');
+    } finally {
+      setScanningFwdId(null);
+    }
+  };
+
+  const applyFwdQuoteToCosting = (q: MultiFwdQuoteItem) => {
+    const oceanPlusOther =
+      Math.round((parseLocaleNumber(q.oceanLocalStr) + parseLocaleNumber(q.otherSurchargeStr)) * 100) / 100;
+    const truckVal = parseLocaleNumber(q.truckingStr);
+    const customsVal = parseLocaleNumber(q.customsStr);
+    const permitsVal = parseLocaleNumber(q.permitsStr);
+
+    if (oceanPlusOther > 0) setFwdOceanStr(fmtDecimal(oceanPlusOther, 2));
+    if (truckVal > 0) setFwdTruckStr(fmtDecimal(truckVal, 2));
+    if (customsVal > 0) setFwdCustomsStr(fmtDecimal(customsVal, 2));
+    if (permitsVal > 0) setFwdPermitsStr(fmtDecimal(permitsVal, 2));
+
+    setShowFwdCompare(true);
+    setExecOption(mix.hasLcl ? 'FWD_ALL' : 'HYBRID');
+    setMultiFwdModalOpen(false);
+    onToast('success', `Đã áp dụng báo giá từ ${q.fwdName || 'FWD'} vào bảng tính chi phí (các ô vẫn mở chỉnh sửa tự do).`);
+  };
+
+  const handleResetMultiFwdData = () => {
+    const fresh = [createBlankFwdQuote(1), createBlankFwdQuote(2)];
+    setFwdQuotes(fresh);
+    setActivePreviewFwdId(null);
+    setConfirmClearFwdModal(false);
+    try {
+      localStorage.removeItem(multiFwdStorageKey);
+    } catch {
+      // ignore
+    }
+    onToast('info', 'Đã xóa dữ liệu so sánh tạm trong cửa sổ So sánh nhiều FWD (không ảnh hưởng đơn hàng chính).');
+  };
+
   return (
     <div className="space-y-5">
       {/* KHUNG 1: Order + Packing + 6 ISO Container Mix */}
@@ -1013,6 +1314,28 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Automatic Under-1-Container FWD Recommendation Trigger */}
+                {(mix.hasLcl || (mix.total === 0 && palletPool.totalCbm > 0)) && (
+                  <div className="mt-2 rounded-xl bg-[#0f4a33] border border-[#f4d98a]/80 px-3 py-2 text-[#fff5d6] flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-[#f4d98a] shrink-0" />
+                      <span>
+                        <strong>Gợi ý đặt qua Forwarder (FWD):</strong>{' '}
+                        {mix.total > 0
+                          ? `Lô hàng có phần lẻ LCL (${fmtDecimal(mix.lclCbm, 2)} CBM / ${fmtDecimal(mix.lclWm, 2)} W/M < 55% cont 20'). Nên so sánh báo giá nhiều FWD cho phần hàng lẻ.`
+                          : `Lô hàng dưới 1 container nguyên (${fmtDecimal(palletPool.totalCbm, 2)} CBM · ${fmtDecimal(palletPool.totalGrossWeightKg / 1000, 2)} Tấn). Nên thuê FWD ghép LCL để tối ưu chi phí.`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMultiFwdModalOpen(true)}
+                      className="keep-btn-style px-3 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] font-extrabold text-[11px] inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
+                    >
+                      <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1022,9 +1345,28 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       {/* KHUNG 2: Route & Shipping Schedule Comparator */}
       <div className="agri-card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
-            <Ship className="w-4 h-4 text-[#f4d98a]" /> Khung 2 · So sánh &amp; Chọn Lịch Tàu ({selectedScheduleId || 'Chưa chọn'})
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
+              <Ship className="w-4 h-4 text-[#f4d98a]" /> Khung 2 · So sánh &amp; Chọn Lịch Tàu ({selectedScheduleId || 'Chưa chọn'})
+            </h3>
+            {selectedScheduleId && (
+              <button
+                type="button"
+                onClick={() => setKhung2Collapsed((v) => !v)}
+                className="px-2.5 py-1 rounded-lg bg-[#0f4a33] border border-[#f4d98a]/60 text-[#f4d98a] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#07281c]"
+              >
+                {khung2Collapsed ? (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" /> Mở rộng / Đổi lịch tàu ({scheduleEvaluations.evals.length})
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" /> Thu gọn lịch tàu
+                  </>
+                )}
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2 w-full sm:w-auto">
             <div className="w-44">
               <SearchableCombo
@@ -1057,9 +1399,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
         <div className="agri-table-wrap">
           <div
             className="agri-table-scroll"
-            style={{ maxHeight: '280px', overflowY: 'auto' }}
+            style={{ maxHeight: khung2Collapsed ? '180px' : '285px', overflowY: 'auto' }}
           >
-            <table className="agri-table w-full" style={{ tableLayout: 'auto' }}>
+            <table className="agri-table merged-split-table w-full" style={{ tableLayout: 'auto' }}>
               <thead className="sticky top-0 z-10">
                 <tr>
                   <th className="text-center w-10 px-1.5">Chọn</th>
@@ -1070,7 +1412,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   <th className="text-center w-24 px-2">Loại Cont</th>
                   <th className="text-center w-28 px-2">
                     Cước biển
-                    <span className="th-unit">(USD)</span>
+                    <span className="th-unit">(USD/cont)</span>
                   </th>
                   <th className="text-center min-w-[270px] px-2.5">
                     Phụ phí tàu
@@ -1079,7 +1421,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {scheduleEvaluations.evals.map((ev) => {
+                {scheduleEvaluations.evals
+                  .filter((ev) => !khung2Collapsed || !selectedScheduleId || ev.s.schedule_id === selectedScheduleId)
+                  .map((ev, evIdx) => {
                   const sid = ev.s.schedule_id;
                   const sch = ev.s;
                   const perContFuel = toNum(sch.baf_fee) + toNum(sch.lss_fee) + toNum(sch.pss_fee);
@@ -1159,12 +1503,46 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     });
                   }
 
-                  return itemRows.map((line, lineIdx) => {
-                    const rowKey = `${sid}::${line.code}::${lineIdx}`;
+                  const visibleRows = itemRows
+                    .map((line, origIdx) => ({ line, rowKey: `${sid}::${line.code}::${origIdx}`, origIdx }))
+                    .filter(({ rowKey, origIdx }) => {
+                      if (!khung2Collapsed || selectedScheduleId !== sid) return true;
+                      if (selectedScheduleRowKey) return selectedScheduleRowKey === rowKey;
+                      return origIdx === 0;
+                    });
+
+                  const isGroupSelected = selectedScheduleId === sid;
+                  const isGroupAlt = evIdx % 2 === 1;
+
+                  const handleSelectContainerRow = (line: (typeof itemRows)[number], rowKey: string) => {
+                    const alreadySelected =
+                      selectedScheduleId === sid &&
+                      (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : false);
+                    if (alreadySelected && !khung2Collapsed) {
+                      setSelectedScheduleId('');
+                      setSelectedScheduleRowKey('');
+                      setKhung2Collapsed(false);
+                      return;
+                    }
+                    setSelectedScheduleId(sid);
+                    setSelectedScheduleRowKey(rowKey);
+                    // Auto-populate container mix if user clicked a preview row before setting container qty
+                    if (mix.total === 0 && !mix.hasLcl && !line.isLcl) {
+                      setQ20dc(line.code === "20'DC" ? 1 : 0);
+                      setQ40dc(line.code === "40'DC" ? 1 : 0);
+                      setQ40hc(line.code === "40'HC" ? 1 : 0);
+                      setQ20rf(line.code === "20'RF" ? 1 : 0);
+                      setQ40rf(line.code === "40'RF" ? 1 : 0);
+                      setQ40rh(line.code === "40'RH" ? 1 : 0);
+                    }
+                    setKhung2Collapsed(true);
+                  };
+
+                  return visibleRows.map(({ line, rowKey }, visibleIdx) => {
                     const totalLineSurcharge = Math.round((line.perContSurcharge + line.shipmentFee) * 100) / 100;
                     const isSelectedRow =
-                      selectedScheduleId === sid &&
-                      (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : lineIdx === 0);
+                      isGroupSelected &&
+                      (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : visibleIdx === 0);
 
                     const surchargeParts: string[] = [];
                     if (!line.isLcl) {
@@ -1177,55 +1555,49 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     return (
                       <tr
                         key={rowKey}
-                        onClick={() => {
-                          if (isSelectedRow) {
-                            setSelectedScheduleId('');
-                            setSelectedScheduleRowKey('');
-                          } else {
-                            setSelectedScheduleId(sid);
-                            setSelectedScheduleRowKey(rowKey);
-                          }
-                        }}
-                        className={`cursor-pointer ${isSelectedRow ? '!bg-[#2d583f] !text-white' : ''} ${
-                          lineIdx > 0 ? 'border-t border-dashed border-[#186635]/30' : ''
+                        onClick={() => handleSelectContainerRow(line, rowKey)}
+                        className={`cursor-pointer ${isGroupAlt ? 'is-group-alt' : ''} ${
+                          isGroupSelected ? 'is-group-selected' : ''
+                        } ${isSelectedRow ? 'is-split-selected' : ''} ${
+                          visibleIdx === 0 ? 'schedule-group-start' : 'schedule-sub-row'
                         }`}
                       >
-                        <td className="text-center px-1.5">
-                          <input type="radio" checked={isSelectedRow} readOnly className="accent-[#0f4a33]" />
-                        </td>
-                        <td className="text-center font-mono text-[11px] font-bold whitespace-nowrap px-1.5">
-                          {lineIdx === 0 ? sid : <span className="opacity-55">{sid}</span>}
-                        </td>
-                        <td className="text-left px-2 max-w-[135px]">
-                          <div className={`text-xs truncate ${lineIdx === 0 ? 'font-bold' : 'opacity-70'}`}>
-                            {sch.shipping_line}
-                          </div>
-                          {lineIdx === 0 && (
-                            <div className="flex flex-wrap gap-0.5 mt-0.5">
-                              {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
-                              {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9.5px] font-bold">★ Tối ưu</span>}
-                              {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#0f4a33] text-white text-[9.5px]">Thấp nhất</span>}
-                              {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
-                              {ev.hasMissing && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Thiếu: {ev.res.missing.join(', ')}</span>}
-                            </div>
-                          )}
-                        </td>
-                        <td className="text-left px-2 text-[11px] max-w-[155px]">
-                          <div className={lineIdx === 0 ? 'font-semibold leading-tight' : 'opacity-65 leading-tight'}>
-                            {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
-                          </div>
-                        </td>
-                        <td className="text-center font-mono text-[11px] whitespace-nowrap px-1.5 leading-tight">
-                          <div className={lineIdx === 0 ? '' : 'opacity-65'}>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
-                          <div className={lineIdx === 0 ? '' : 'opacity-65'}>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
-                        </td>
-                        <td className="text-center font-mono font-bold whitespace-nowrap text-xs px-2">
+                        {visibleIdx === 0 && (
+                          <>
+                            <td rowSpan={visibleRows.length} className="merged-cell text-center px-1.5">
+                              <input type="radio" checked={isGroupSelected} readOnly className="accent-[#0f4a33]" />
+                            </td>
+                            <td rowSpan={visibleRows.length} className="merged-cell text-center font-mono text-[11px] font-bold whitespace-nowrap px-1.5">
+                              {sid}
+                            </td>
+                            <td rowSpan={visibleRows.length} className="merged-cell text-left px-2 max-w-[135px]">
+                              <div className="text-xs font-bold truncate">{sch.shipping_line}</div>
+                              <div className="flex flex-wrap gap-0.5 mt-0.5">
+                                {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
+                                {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9.5px] font-bold">★ Tối ưu</span>}
+                                {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#0f4a33] text-white text-[9.5px]">Thấp nhất</span>}
+                                {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
+                                {ev.hasMissing && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Thiếu: {ev.res.missing.join(', ')}</span>}
+                              </div>
+                            </td>
+                            <td rowSpan={visibleRows.length} className="merged-cell text-left px-2 text-[11px] max-w-[155px]">
+                              <div className="font-semibold leading-tight">
+                                {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
+                              </div>
+                            </td>
+                            <td rowSpan={visibleRows.length} className="merged-cell text-center font-mono text-[11px] whitespace-nowrap px-1.5 leading-tight">
+                              <div>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
+                              <div>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
+                            </td>
+                          </>
+                        )}
+                        <td className="split-cell text-center font-mono font-bold whitespace-nowrap text-xs px-2">
                           {line.isLcl ? line.code : `${line.qty} × ${line.code}`}
                         </td>
-                        <td className="text-center font-mono font-bold whitespace-nowrap px-2">
+                        <td className="split-cell text-center font-mono font-bold whitespace-nowrap px-2">
                           {fmtUSD(line.oceanUsd)}
                         </td>
-                        <td className="text-center font-mono text-xs px-2.5">
+                        <td className="split-cell text-center font-mono text-xs px-2.5">
                           <div className="font-bold whitespace-nowrap">{fmtUSD(totalLineSurcharge)}</div>
                           {surchargeParts.length > 0 && (
                             <div className="text-[10.5px] opacity-90 leading-snug whitespace-normal break-words">
@@ -1572,13 +1944,22 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       : '3. FWD trọn gói'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowFwdCompare((v) => !v)}
-                  className="px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold cursor-pointer hover:bg-[#07281c]"
-                >
-                  {showFwdCompare ? 'Ẩn bảng so sánh FWD' : 'Mở bảng so sánh FWD'}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMultiFwdModalOpen(true)}
+                    className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
+                  >
+                    <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD ({fwdQuotes.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFwdCompare((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold cursor-pointer hover:bg-[#07281c]"
+                  >
+                    {showFwdCompare ? 'Ẩn bảng so sánh FWD' : 'Mở bảng so sánh FWD'}
+                  </button>
+                </div>
               </div>
 
               {showFwdCompare && (
@@ -1983,6 +2364,394 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* 85%-Width Floating Multi-FWD Comparison Modal */}
+      {multiFwdModalOpen && (() => {
+        const totals = fwdQuotes.map((q) => ({ id: q.id, total: computeFwdItemTotal(q) }));
+        const positiveTotals = totals.filter((t) => t.total > 0);
+        const cheapestFwdId =
+          positiveTotals.length > 0
+            ? positiveTotals.reduce((best, cur) => (cur.total < best.total ? cur : best)).id
+            : '';
+        const activePreviewFwd = activePreviewFwdId
+          ? fwdQuotes.find((q) => q.id === activePreviewFwdId) || null
+          : null;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+            <div className="relative bg-[#547d59] border-2 border-[#f4d98a]/80 rounded-2xl shadow-2xl w-[85vw] max-w-[1440px] max-h-[90vh] flex flex-col overflow-hidden text-[#f4f8f5]">
+              {/* Modal Header */}
+              <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div>
+                  <h3 className="text-base font-extrabold text-[#fff5d6] flex items-center gap-2">
+                    <Scale className="w-4 h-4 text-[#f4d98a]" />
+                    So sánh Báo giá Nhiều Forwarder (FWD) · {selectedOrderId || 'Nháp'}
+                  </h3>
+                  <p className="text-[11px] text-[#d2ebe0] mt-0.5">
+                    Tải ảnh/file báo giá (.jpg, .png, .pdf, .xlsx, .docx) để AI quét điền sẵn · Mọi ô đều mở chỉnh sửa tự do · Tự động lưu theo mã đơn.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFwdQuotes((prev) => [...prev, createBlankFwdQuote(prev.length + 1)])}
+                    className="px-3 py-1.5 rounded-lg bg-[#f4d98a] text-[#07281c] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Thêm FWD
+                  </button>
+                  {!confirmClearFwdModal ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearFwdModal(true)}
+                      className="px-3 py-1.5 rounded-lg bg-[#8c3b3b] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:brightness-110"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Xóa dữ liệu
+                    </button>
+                  ) : (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#8c3b3b] text-white text-[11px] font-bold">
+                      <span>Xóa bảng so sánh FWD?</span>
+                      <button
+                        type="button"
+                        onClick={handleResetMultiFwdData}
+                        className="px-2 py-0.5 rounded bg-[#f4d98a] text-[#07281c] font-extrabold cursor-pointer"
+                      >
+                        Xác nhận
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearFwdModal(false)}
+                        className="px-2 py-0.5 rounded bg-[#07281c] text-white cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMultiFwdModalOpen(false)}
+                    aria-label="Đóng"
+                    className="p-1.5 rounded-lg bg-[#8c3b3b] text-white hover:brightness-110 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Body: Merged-Left / Split-Right Table + Optional Active-FWD File/Image Viewer Popover */}
+              <div className="flex-1 min-h-0 flex overflow-hidden">
+                <div className="flex-1 min-w-0 overflow-auto p-4">
+                  <div className="agri-table-wrap">
+                    <table className="agri-table merged-split-table no-split-hover w-full">
+                      <thead className="sticky top-0 z-10">
+                        <tr>
+                          <th className="text-left w-[310px] px-3">Công ty FWD · Lịch tàu · File báo giá</th>
+                          <th className="text-left w-[220px] px-3">Hạng mục chi phí</th>
+                          <th className="text-center w-[150px] px-2">
+                            Đơn giá / Thành tiền
+                            <span className="th-unit">(USD)</span>
+                          </th>
+                          <th className="text-left min-w-[230px] px-3">Ghi chú / Điều kiện báo giá</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {fwdQuotes.map((q, qIdx) => {
+                          const totalUsd = computeFwdItemTotal(q);
+                          const isCheapest = Boolean(cheapestFwdId && cheapestFwdId === q.id);
+                          const isGroupAlt = qIdx % 2 === 1;
+                          const isScanning = scanningFwdId === q.id;
+                          const isPreviewActive = activePreviewFwdId === q.id;
+
+                          const feeRows: Array<{
+                            key: string;
+                            label: string;
+                            valKey: keyof MultiFwdQuoteItem;
+                            noteKey: keyof MultiFwdQuoteItem;
+                            placeholder: string;
+                            isTotalRow?: boolean;
+                          }> = [
+                            {
+                              key: 'ocean',
+                              label: '1. Cước biển & Local / CFS',
+                              valKey: 'oceanLocalStr',
+                              noteKey: 'oceanLocalNote',
+                              placeholder: 'VD: 420.00',
+                            },
+                            {
+                              key: 'truck',
+                              label: '2. Trucking nội địa / Giao CFS',
+                              valKey: 'truckingStr',
+                              noteKey: 'truckingNote',
+                              placeholder: 'VD: 160.00',
+                            },
+                            {
+                              key: 'customs',
+                              label: '3. Hải quan Xuất khẩu',
+                              valKey: 'customsStr',
+                              noteKey: 'customsNote',
+                              placeholder: 'VD: 95.00',
+                            },
+                            {
+                              key: 'permits',
+                              label: '4. Giấy phép (KD / C/O / Hun trùng)',
+                              valKey: 'permitsStr',
+                              noteKey: 'permitsNote',
+                              placeholder: 'VD: 120.00',
+                            },
+                            {
+                              key: 'other',
+                              label: '5. Phụ phí khác & Tổng FWD',
+                              valKey: 'otherSurchargeStr',
+                              noteKey: 'otherSurchargeNote',
+                              placeholder: 'VD: 0.00',
+                              isTotalRow: true,
+                            },
+                          ];
+
+                          return feeRows.map((fr, rIdx) => (
+                            <tr
+                              key={`${q.id}-${fr.key}`}
+                              className={`${isGroupAlt ? 'is-group-alt' : ''} ${
+                                rIdx === 0 ? 'schedule-group-start' : 'schedule-sub-row'
+                              }`}
+                            >
+                              {rIdx === 0 && (
+                                <td rowSpan={feeRows.length} className="merged-cell align-top p-3 text-left">
+                                  <div className="space-y-2">
+                                    <div className="flex items-center justify-between gap-1.5">
+                                      <span className="keep-badge-color px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-mono text-[10.5px] font-extrabold">
+                                        FWD #{qIdx + 1}
+                                      </span>
+                                      {isCheapest && (
+                                        <span className="keep-badge-color px-2 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10.5px] font-extrabold">
+                                          ★ Rẻ nhất ({fmtUSD(totalUsd)})
+                                        </span>
+                                      )}
+                                      {fwdQuotes.length > 1 && (
+                                        <button
+                                          type="button"
+                                          title="Xóa dòng FWD này"
+                                          onClick={() => {
+                                            setFwdQuotes((prev) => prev.filter((item) => item.id !== q.id));
+                                            if (activePreviewFwdId === q.id) setActivePreviewFwdId(null);
+                                          }}
+                                          className="p-1 rounded bg-[#8c3b3b]/90 text-white hover:bg-[#8c3b3b] cursor-pointer"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div>
+                                      <label className="block text-[10px] font-bold uppercase opacity-75 mb-0.5">
+                                        Tên công ty FWD
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={q.fwdName}
+                                        placeholder="VD: ITL / Kuehne+Nagel / Gemadept..."
+                                        onChange={(e) => updateFwdQuote(q.id, { fwdName: e.target.value })}
+                                        className="w-full px-2 py-1 rounded border border-[#186635]/60 bg-white text-[#07281c] text-xs font-bold"
+                                      />
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={q.scheduleNote}
+                                        placeholder="Tuyến / Hãng tàu / ETD / Transit..."
+                                        onChange={(e) => updateFwdQuote(q.id, { scheduleNote: e.target.value })}
+                                        className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px]"
+                                      />
+                                      <div className="grid grid-cols-2 gap-1.5">
+                                        <input
+                                          type="text"
+                                          value={q.quoteRef}
+                                          placeholder="Số báo giá / Hiệu lực"
+                                          onChange={(e) => updateFwdQuote(q.id, { quoteRef: e.target.value })}
+                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px] font-mono"
+                                        />
+                                        <input
+                                          type="text"
+                                          value={q.currencyBasis}
+                                          placeholder="Đơn vị tính (W/M, Cont...)"
+                                          onChange={(e) => updateFwdQuote(q.id, { currencyBasis: e.target.value })}
+                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px]"
+                                        />
+                                      </div>
+                                    </div>
+
+                                    {/* AI/OCR File Upload & Active-FWD Popover Trigger */}
+                                    <div className="pt-1 border-t border-[#186635]/25 space-y-1.5">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <label className="keep-btn-style inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold cursor-pointer hover:bg-[#07281c]">
+                                          {isScanning ? (
+                                            <>
+                                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang quét AI...
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Upload className="w-3.5 h-3.5" /> Quét ảnh / file BG
+                                            </>
+                                          )}
+                                          <input
+                                            type="file"
+                                            accept=".jpg,.jpeg,.png,.pdf,.xlsx,.docx"
+                                            className="hidden"
+                                            disabled={isScanning}
+                                            onChange={(e) => {
+                                              const f = e.target.files?.[0];
+                                              e.target.value = '';
+                                              if (f) void handleScanFwdQuoteFile(q.id, f);
+                                            }}
+                                          />
+                                        </label>
+
+                                        {q.fileName && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setActivePreviewFwdId((cur) => (cur === q.id ? null : q.id))
+                                            }
+                                            className={`keep-btn-style inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                                              isPreviewActive
+                                                ? 'bg-[#f4d98a] text-[#07281c] border-[#07281c]'
+                                                : 'bg-white text-[#0f4a33] border-[#186635]'
+                                            }`}
+                                          >
+                                            <Eye className="w-3 h-3" />
+                                            {isPreviewActive ? 'Đang xem file' : 'Xem file đính kèm'}
+                                          </button>
+                                        )}
+                                      </div>
+                                      {q.fileName && (
+                                        <div className="text-[10.5px] font-mono truncate opacity-85 flex items-center gap-1">
+                                          <FileText className="w-3 h-3 shrink-0" />
+                                          <span className="truncate">{q.fileName}</span>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Total & Apply Button */}
+                                    <div className="pt-1.5 border-t border-[#186635]/25 flex items-center justify-between gap-2">
+                                      <div>
+                                        <div className="text-[10px] uppercase font-bold opacity-75">Tổng FWD</div>
+                                        <div className="font-mono font-black text-sm text-[#07281c] whitespace-nowrap">
+                                          {fmtUSD(totalUsd)}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => applyFwdQuoteToCosting(q)}
+                                        className="keep-btn-style px-3 py-1.5 rounded-lg bg-[#16977f] text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-110"
+                                      >
+                                        <Check className="w-3.5 h-3.5" /> Áp dụng FWD này
+                                      </button>
+                                    </div>
+                                  </div>
+                                </td>
+                              )}
+
+                              <td className="split-cell text-left px-3 py-2 font-semibold text-xs">
+                                {fr.label}
+                              </td>
+                              <td className="split-cell text-center px-2 py-1.5">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  placeholder={fr.placeholder}
+                                  value={String(q[fr.valKey] || '')}
+                                  onChange={(e) => updateFwdQuote(q.id, { [fr.valKey]: e.target.value })}
+                                  className="w-28 px-2 py-1 rounded border border-[#186635]/60 bg-white text-[#07281c] text-center font-mono font-bold text-xs"
+                                />
+                                {fr.isTotalRow && (
+                                  <div className="mt-1 font-mono text-[11px] font-extrabold text-[#0f4a33] whitespace-nowrap">
+                                    Tổng: {fmtUSD(totalUsd)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="split-cell text-left px-3 py-1.5">
+                                <input
+                                  type="text"
+                                  value={String(q[fr.noteKey] || '')}
+                                  onChange={(e) => updateFwdQuote(q.id, { [fr.noteKey]: e.target.value })}
+                                  className="w-full px-2 py-1 rounded border border-[#186635]/35 bg-white/90 text-[#07281c] text-[11px]"
+                                />
+                              </td>
+                            </tr>
+                          ));
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Active-FWD File/Image Viewer Popover (Only opens for the clicked FWD) */}
+                {activePreviewFwd && (
+                  <div className="w-[38%] min-w-[320px] max-w-[520px] border-l-2 border-[#186635] bg-[#07281c]/95 text-[#fff5d6] flex flex-col shrink-0">
+                    <div className="px-4 py-2.5 bg-[#0f4a33] border-b border-[#186635] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[#f4d98a] truncate">
+                          Đối chiếu File: {activePreviewFwd.fwdName}
+                        </div>
+                        <div className="text-[10.5px] font-mono opacity-80 truncate">
+                          {activePreviewFwd.fileName || 'Không có tên file'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActivePreviewFwdId(null)}
+                        aria-label="Đóng xem file"
+                        className="p-1 rounded bg-[#8c3b3b] text-white cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-auto p-3 flex items-center justify-center">
+                      {activePreviewFwd.filePreviewUrl &&
+                      activePreviewFwd.fileMimeType?.startsWith('image/') ? (
+                        <img
+                          src={activePreviewFwd.filePreviewUrl}
+                          alt={activePreviewFwd.fileName || 'Báo giá FWD'}
+                          className="max-w-full max-h-full object-contain rounded-lg border border-[#f4d98a]/40 shadow"
+                        />
+                      ) : activePreviewFwd.filePreviewUrl &&
+                        activePreviewFwd.fileMimeType === 'application/pdf' ? (
+                        <iframe
+                          src={activePreviewFwd.filePreviewUrl}
+                          title={activePreviewFwd.fileName || 'PDF báo giá FWD'}
+                          className="w-full h-full min-h-[420px] rounded-lg bg-white"
+                        />
+                      ) : activePreviewFwd.extractedTextSnippet ? (
+                        <pre className="w-full h-full overflow-auto text-[11px] font-mono whitespace-pre-wrap bg-[#0f4a33]/60 p-3 rounded-lg border border-[#186635] text-[#f4f8f5]">
+                          {activePreviewFwd.extractedTextSnippet}
+                        </pre>
+                      ) : (
+                        <div className="text-xs opacity-75 text-center p-6">
+                          File đã được quét. Không có bản xem trước trực tiếp cho định dạng này.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-5 py-2.5 bg-[#0f4a33] border-t border-[#186635] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#d2ebe0] shrink-0">
+                <span>
+                  Dữ liệu tự động lưu nháp theo đơn <strong>{selectedOrderId || 'draft'}</strong>. Bấm <strong>Áp dụng FWD này</strong> để đưa số liệu vào Bảng tính giá chính.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMultiFwdModalOpen(false)}
+                  className="px-4 py-1.5 rounded-lg bg-[#07281c] text-[#fff5d6] font-bold cursor-pointer hover:brightness-110"
+                >
+                  Đóng cửa sổ (Giữ nguyên dữ liệu)
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

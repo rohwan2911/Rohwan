@@ -1232,11 +1232,11 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <th className="text-left">ETD / ETA</th>
                   <th className="text-center">
                     Cước cont khô - THC
-                    <span className="th-unit">(USD)</span>
+                    <span className="th-unit">(USD/cont)</span>
                   </th>
                   <th className="text-center">
                     Cước cont lạnh - THC
-                    <span className="th-unit">(USD)</span>
+                    <span className="th-unit">(USD/cont)</span>
                   </th>
                   <th className="text-center">
                     PHỤ PHÍ TÀU
@@ -1257,15 +1257,16 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       : 'text-emerald-950 font-semibold group-hover:text-white';
                   const surchargeLine1: string[] = [];
                   const surchargeLine2: string[] = [];
+                  const surchargeLine3: string[] = [];
                   if (s.baf_fee > 0) surchargeLine1.push(`BAF: ${fmtUSD(s.baf_fee)}`);
                   if (s.lss_fee > 0) surchargeLine1.push(`LSS: ${fmtUSD(s.lss_fee)}`);
                   if (s.pss_fee > 0) surchargeLine2.push(`PSS: ${fmtUSD(s.pss_fee)}`);
                   if (s.b_l_fee > 0) surchargeLine2.push(`B/L: ${fmtUSD(s.b_l_fee)}`);
-                  if (s.seal_fee > 0) surchargeLine2.push(`Seal: ${fmtUSD(s.seal_fee)}/cont`);
+                  if (s.seal_fee > 0) surchargeLine3.push(`Seal: ${fmtUSD(s.seal_fee)}/cont`);
                   if (s.b_l_fee <= 0 && s.seal_fee <= 0 && s.bill_seal_fee_shipment > 0) {
                     surchargeLine2.push(`B/L+Seal: ${fmtUSD(s.bill_seal_fee_shipment)}/lô`);
                   }
-                  const surchargeRows: string[][] = [surchargeLine1, surchargeLine2].filter((r) => r.length > 0);
+                  const surchargeRows: string[][] = [surchargeLine1, surchargeLine2, surchargeLine3].filter((r) => r.length > 0);
                   return (
                     <tr key={s.schedule_id} className="group">
                       <td className="py-2.5 text-center font-mono font-bold whitespace-nowrap">{s.schedule_id}</td>

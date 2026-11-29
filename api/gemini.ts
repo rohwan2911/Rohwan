@@ -1,8 +1,16 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 interface AiRequestBody {
-  action?: 'incoterm_advisor' | 'smart_fill_template' | 'smart_fill_hash_markers' | 'translate_logistics';
+  action?:
+    | 'incoterm_advisor'
+    | 'smart_fill_template'
+    | 'smart_fill_hash_markers'
+    | 'translate_logistics'
+    | 'extract_fwd_quote';
   text?: string;
+  fileBase64?: string;
+  mimeType?: string;
+  fileName?: string;
   context?: string;
   orderId?: string;
   question?: string;
@@ -252,6 +260,91 @@ async function handleSmartFillTemplate(ai: GoogleGenAI, body: AiRequestBody) {
   };
 }
 
+async function handleExtractFwdQuote(ai: GoogleGenAI, body: AiRequestBody) {
+  const fileBase64 = String(body.fileBase64 || '').trim();
+  const mimeType = String(body.mimeType || '').trim();
+  const fileName = String(body.fileName || 'quotation').trim();
+  const textContent = String(body.text || '').trim();
+
+  const systemInstruction = [
+    'You are an expert Vietnam export freight forwarding & maritime logistics quotation parser (OCR & document extraction).',
+    'Extract freight forwarder (FWD) quotation fees from the uploaded image, PDF, Excel, or Word quotation into structured USD numbers.',
+    'RULES:',
+    '1. Convert VND amounts to USD using 1 USD = 25,400 VND if a line is only quoted in VND, and note the original currency in currencyBasis.',
+    '2. Group fees cleanly into 5 buckets (all numeric USD, 0 if not present):',
+    '   - oceanLocalUsd: Ocean Freight (FCL/LCL) + Local charges (THC, CFS, B/L, Seal, Handling, BAF, LSS, PSS, Telex, ENS/AMS).',
+    '   - truckingUsd: Domestic trucking / pickup / delivery to port or CFS warehouse.',
+    '   - customsUsd: Export customs clearance / declaration / inspection service fee.',
+    '   - permitsUsd: Phytosanitary, C/O, Fumigation, Health Cert, Quarantine, Quality Cert.',
+    '   - otherSurchargeUsd: Any other misc surcharges not included above.',
+    '3. Extract fwdName (Forwarder company name), scheduleNote (route / carrier / ETD / transit time), quoteRef (quotation number / validity), currencyBasis (e.g. USD/W/M, USD/20DC, VND converted), and a short Vietnamese summary note.',
+    '4. Return valid JSON matching the schema.',
+  ].join('\n');
+
+  const parts: any[] = [];
+  if (fileBase64 && mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType,
+        data: fileBase64,
+      },
+    });
+  }
+  parts.push({
+    text: [
+      `File name: ${fileName}`,
+      textContent ? `Extracted document text:\n${textContent.slice(0, 14000)}` : '',
+      'Please scan and extract all FWD freight & logistics fee buckets in USD.',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  });
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-3.1-flash-lite',
+    contents: [{ role: 'user', parts }],
+    config: {
+      systemInstruction,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          fwdName: { type: Type.STRING },
+          scheduleNote: { type: Type.STRING },
+          quoteRef: { type: Type.STRING },
+          currencyBasis: { type: Type.STRING },
+          oceanLocalUsd: { type: Type.NUMBER },
+          truckingUsd: { type: Type.NUMBER },
+          customsUsd: { type: Type.NUMBER },
+          permitsUsd: { type: Type.NUMBER },
+          otherSurchargeUsd: { type: Type.NUMBER },
+          note: { type: Type.STRING },
+        },
+        required: [
+          'fwdName',
+          'scheduleNote',
+          'quoteRef',
+          'currencyBasis',
+          'oceanLocalUsd',
+          'truckingUsd',
+          'customsUsd',
+          'permitsUsd',
+          'otherSurchargeUsd',
+          'note',
+        ],
+      },
+    },
+  });
+
+  const rawText = (response.text || '{}').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+  const parsed = JSON.parse(rawText || '{}');
+  return {
+    success: true,
+    extracted: parsed,
+  };
+}
+
 export async function runGeminiIncotermAdvisor(body: AiRequestBody, apiKey: string) {
   if (!apiKey) {
     throw new Error('Chưa cấu hình GEMINI_API_KEY trên máy chủ. Vui lòng thiết lập trong Settings > Secrets.');
@@ -268,6 +361,10 @@ export async function runGeminiIncotermAdvisor(body: AiRequestBody, apiKey: stri
 
   if (body.action === 'translate_logistics') {
     return handleTranslateLogistics(ai, body);
+  }
+
+  if (body.action === 'extract_fwd_quote') {
+    return handleExtractFwdQuote(ai, body);
   }
 
   if (body.action === 'smart_fill_hash_markers') {

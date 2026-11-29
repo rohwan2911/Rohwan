@@ -227,6 +227,91 @@ html, body, #root {
   color: #ffffff !important;
 }
 
+.agri-table.merged-split-table tbody tr {
+  background-color: #d7eee4 !important;
+  color: #0b2418 !important;
+}
+
+.agri-table.merged-split-table tbody tr:hover {
+  background-color: #d7eee4 !important;
+  color: #0b2418 !important;
+}
+
+.agri-table.merged-split-table tbody td.merged-cell {
+  background-color: #cbe7da;
+  border-right: 1.5px solid rgba(24, 102, 53, 0.35);
+  vertical-align: middle;
+}
+
+.agri-table.merged-split-table tbody tr.is-group-alt td.merged-cell {
+  background-color: #bfe0d0;
+}
+
+.agri-table.merged-split-table tbody td.split-cell {
+  background-color: #e6f5ee;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.agri-table.merged-split-table tbody tr.is-group-alt td.split-cell {
+  background-color: #daf0e5;
+}
+
+.agri-table.merged-split-table tbody tr:hover td.split-cell {
+  background-color: #2d583f !important;
+  color: #ffffff !important;
+}
+
+.agri-table.merged-split-table tbody tr.is-split-selected td.split-cell {
+  background-color: #1e4d37 !important;
+  color: #ffffff !important;
+}
+
+.agri-table.merged-split-table tbody tr.is-group-selected td.merged-cell {
+  background-color: #184430 !important;
+  color: #ffffff !important;
+}
+
+.agri-table.merged-split-table tbody tr.is-group-selected td.merged-cell * {
+  color: #ffffff;
+}
+
+.agri-table.merged-split-table tbody tr.is-group-selected td.merged-cell .keep-badge-color {
+  color: inherit;
+}
+
+.agri-table.merged-split-table tbody tr.schedule-group-start td {
+  border-top: 2px solid rgba(24, 102, 53, 0.55);
+}
+
+.agri-table.merged-split-table tbody tr.schedule-sub-row td.split-cell {
+  border-top: 1px dashed rgba(24, 102, 53, 0.35);
+}
+
+.agri-table.merged-split-table tbody tr:hover td.merged-cell,
+.agri-table.merged-split-table tbody tr:hover td.merged-cell div:not(.keep-hover-color),
+.agri-table.merged-split-table tbody tr:hover td.merged-cell span:not(.keep-badge-color):not(.keep-hover-color) {
+  color: #0b2418 !important;
+}
+
+.agri-table.merged-split-table tbody tr.is-group-selected:hover td.merged-cell,
+.agri-table.merged-split-table tbody tr.is-group-selected:hover td.merged-cell div:not(.keep-hover-color),
+.agri-table.merged-split-table tbody tr.is-group-selected:hover td.merged-cell span:not(.keep-badge-color):not(.keep-hover-color) {
+  color: #ffffff !important;
+}
+
+.agri-table.merged-split-table tbody tr:hover td.split-cell,
+.agri-table.merged-split-table tbody tr:hover td.split-cell div:not(.keep-hover-color),
+.agri-table.merged-split-table tbody tr:hover td.split-cell span:not(.keep-badge-color):not(.keep-hover-color) {
+  color: #ffffff !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell,
+.agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell div:not(.keep-hover-color),
+.agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell span:not(.keep-badge-color):not(.keep-hover-color) {
+  background-color: inherit !important;
+  color: #0b2418 !important;
+}
+
 .agri-table tbody tr:hover td:not(.keep-hover-color),
 .agri-table tbody tr:hover div:not(.keep-hover-color),
 .agri-table tbody tr:hover span:not(.keep-badge-color):not(.keep-hover-color) {
