@@ -913,9 +913,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                             }}
                           />
                         </td>
-                        <td className="p-2 text-center font-mono">{fmtNumber(it.weight)} KG · {fmtNumber(calc.cartons)} th</td>
-                        <td className="p-2 text-center font-mono">{fmtUSD(unitCost)} · BB: {fmtUSD(calc.packingCost)}</td>
-                        <td className="p-2 text-center font-mono font-bold">{fmtUSD(it.weight * unitCost)}</td>
+                        <td className="p-2 text-center font-mono whitespace-nowrap">{fmtNumber(it.weight)} KG · {fmtNumber(calc.cartons)} th</td>
+                        <td className="p-2 text-center font-mono whitespace-nowrap">{fmtUSD(unitCost)} · BB: {fmtUSD(calc.packingCost)}</td>
+                        <td className="p-2 text-center font-mono font-bold whitespace-nowrap">{fmtUSD(it.weight * unitCost)}</td>
                       </tr>
                     );
                   })}
@@ -1066,43 +1066,154 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   <th className="text-left">Hãng tàu</th>
                   <th className="text-left">Tuyến (POL → POD)</th>
                   <th className="text-center">ETD / ETA</th>
-                  <th className="text-center">Cước biển (USD)</th>
-                  <th className="text-center">Phụ phí tàu (USD)</th>
+                  <th className="text-center">Loại Cont</th>
+                  <th className="text-center">
+                    Cước biển
+                    <span className="th-unit">(USD)</span>
+                  </th>
+                  <th className="text-center">
+                    Phụ phí tàu
+                    <span className="th-unit">(USD)</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {scheduleEvaluations.evals.map((ev) => {
                   const sid = ev.s.schedule_id;
                   const active = selectedScheduleId === sid;
-                  return (
-                    <tr
-                      key={sid}
-                      onClick={() => setSelectedScheduleId(active ? '' : sid)}
-                      className={`cursor-pointer ${active ? '!bg-[#2d583f] !text-white' : ''}`}
-                    >
-                      <td className="text-center"><input type="radio" checked={active} readOnly className="accent-[#0f4a33]" /></td>
-                      <td className="text-center font-mono font-bold whitespace-nowrap">{sid}</td>
-                      <td className="text-left">
-                        <div className="font-bold">{ev.s.shipping_line}</div>
-                        <div className="flex flex-wrap gap-1 mt-0.5">
-                          {ev.isTooTight && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px]">Sát ngày (&lt;{ev.leadDays}d)</span>}
-                          {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10px] font-bold">★ Tối ưu</span>}
-                          {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#0f4a33] text-white text-[10px]">Cước thấp nhất</span>}
-                          {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#16977f] text-white text-[10px]">Nhanh nhất ({ev.transitDays}d)</span>}
-                          {ev.hasMissing && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px]">Thiếu giá: {ev.res.missing.join(', ')}</span>}
-                        </div>
-                      </td>
-                      <td className="text-left">
-                        {deduplicatePortName(ev.s.pol)} → {deduplicatePortName(ev.s.pod)}
-                      </td>
-                      <td className="text-center font-mono text-xs whitespace-nowrap">
-                        <div>ETD: {formatDateDDMMYYYY(ev.s.etd)}</div>
-                        <div>ETA: {formatDateDDMMYYYY(ev.s.eta)}</div>
-                      </td>
-                      <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(ev.res.ocean)}</td>
-                      <td className="text-center font-mono whitespace-nowrap">{fmtUSD(ev.res.surcharge)}</td>
-                    </tr>
-                  );
+                  const sch = ev.s;
+                  const perContFuel = toNum(sch.baf_fee) + toNum(sch.lss_fee) + toNum(sch.pss_fee);
+                  const hasBillSealCombined = toNum(sch.bill_seal_fee_shipment) > 0 && toNum(sch.b_l_fee) <= 0 && toNum(sch.seal_fee) <= 0;
+                  const sealPerCont = hasBillSealCombined ? 0 : toNum(sch.seal_fee);
+                  const blPerShipment = hasBillSealCombined ? toNum(sch.bill_seal_fee_shipment) : toNum(sch.b_l_fee);
+
+                  const isColdDefault =
+                    itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name)) ||
+                    mix.reefer > 0;
+
+                  const itemRows: Array<{
+                    code: string;
+                    qty: number;
+                    oceanUsd: number;
+                    perContSurcharge: number;
+                    thcEach: number;
+                    shipmentFee: number;
+                    isLcl?: boolean;
+                  }> = [];
+
+                  if (mix.total > 0 || mix.hasLcl) {
+                    const specs: Array<[string, number, number, number]> = [
+                      ["20'DC", mix.q20dc, toNum(sch.rate_20_dc), toNum(sch.thc_20_dry)],
+                      ["40'DC", mix.q40dc, toNum(sch.rate_40_dc), toNum(sch.thc_40_dry)],
+                      ["40'HC", mix.q40hc, toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry)],
+                      ["20'RF", mix.q20rf, toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer)],
+                      ["40'RF", mix.q40rf, toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer)],
+                      ["40'RH", mix.q40rh, toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer)],
+                    ];
+                    specs.forEach(([code, qty, rate, thc]) => {
+                      if (qty <= 0) return;
+                      itemRows.push({
+                        code,
+                        qty,
+                        oceanUsd: Math.round(qty * rate * 100) / 100,
+                        perContSurcharge: Math.round(qty * (thc + sealPerCont + perContFuel) * 100) / 100,
+                        thcEach: thc,
+                        shipmentFee: 0,
+                      });
+                    });
+                    if (mix.hasLcl) {
+                      itemRows.push({
+                        code: `LCL (${fmtDecimal(mix.lclWm, 2)} W/M)`,
+                        qty: 1,
+                        oceanUsd: ev.res.lclOcean,
+                        perContSurcharge: Math.max(0, Math.round((ev.res.surcharge - (itemRows.reduce((s, r) => s + r.perContSurcharge, 0) + (itemRows.length > 0 ? blPerShipment : 0))) * 100) / 100),
+                        thcEach: 0,
+                        shipmentFee: 0,
+                        isLcl: true,
+                      });
+                    }
+                    if (itemRows.length > 0 && !itemRows[0].isLcl) {
+                      itemRows[0].shipmentFee = blPerShipment;
+                    }
+                  } else {
+                    const previewSpecs: Array<[string, number, number]> = isColdDefault
+                      ? [
+                          ["20'RF", toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer)],
+                          ["40'RF", toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer)],
+                          ["40'RH", toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer)],
+                        ]
+                      : [
+                          ["20'DC", toNum(sch.rate_20_dc), toNum(sch.thc_20_dry)],
+                          ["40'DC", toNum(sch.rate_40_dc), toNum(sch.thc_40_dry)],
+                          ["40'HC", toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry)],
+                        ];
+                    previewSpecs.forEach(([code, rate, thc]) => {
+                      itemRows.push({
+                        code,
+                        qty: 1,
+                        oceanUsd: rate,
+                        perContSurcharge: Math.round((thc + sealPerCont + perContFuel) * 100) / 100,
+                        thcEach: thc,
+                        shipmentFee: blPerShipment,
+                      });
+                    });
+                  }
+
+                  return itemRows.map((line, lineIdx) => {
+                    const totalLineSurcharge = Math.round((line.perContSurcharge + line.shipmentFee) * 100) / 100;
+                    return (
+                      <tr
+                        key={`${sid}-${line.code}-${lineIdx}`}
+                        onClick={() => setSelectedScheduleId(active ? '' : sid)}
+                        className={`cursor-pointer ${active ? '!bg-[#2d583f] !text-white' : ''}`}
+                      >
+                        {lineIdx === 0 && (
+                          <>
+                            <td rowSpan={itemRows.length} className="text-center align-middle">
+                              <input type="radio" checked={active} readOnly className="accent-[#0f4a33]" />
+                            </td>
+                            <td rowSpan={itemRows.length} className="text-center font-mono font-bold whitespace-nowrap align-middle">
+                              {sid}
+                            </td>
+                            <td rowSpan={itemRows.length} className="text-left align-middle">
+                              <div className="font-bold">{sch.shipping_line}</div>
+                              <div className="flex flex-wrap gap-1 mt-0.5">
+                                {ev.isTooTight && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px]">Sát ngày (&lt;{ev.leadDays}d)</span>}
+                                {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10px] font-bold">★ Tối ưu</span>}
+                                {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#0f4a33] text-white text-[10px]">Cước thấp nhất</span>}
+                                {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#16977f] text-white text-[10px]">Nhanh nhất ({ev.transitDays}d)</span>}
+                                {ev.hasMissing && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px]">Thiếu giá: {ev.res.missing.join(', ')}</span>}
+                              </div>
+                            </td>
+                            <td rowSpan={itemRows.length} className="text-left align-middle">
+                              {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
+                            </td>
+                            <td rowSpan={itemRows.length} className="text-center font-mono text-xs whitespace-nowrap align-middle">
+                              <div>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
+                              <div>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
+                            </td>
+                          </>
+                        )}
+                        <td className="text-center font-mono font-bold whitespace-nowrap text-xs">
+                          {line.isLcl ? line.code : `${line.qty} × ${line.code}`}
+                        </td>
+                        <td className="text-center font-mono font-bold whitespace-nowrap">
+                          {fmtUSD(line.oceanUsd)}
+                        </td>
+                        <td className="text-center font-mono whitespace-nowrap text-xs">
+                          <div className="font-bold">{fmtUSD(totalLineSurcharge)}</div>
+                          {!line.isLcl && (
+                            <div className="text-[10px] opacity-85">
+                              THC {fmtUSD(line.thcEach * line.qty)}
+                              {sealPerCont > 0 ? ` + Seal ${fmtUSD(sealPerCont * line.qty)}` : ''}
+                              {perContFuel > 0 ? ` + BAF/LSS/PSS ${fmtUSD(perContFuel * line.qty)}` : ''}
+                              {line.shipmentFee > 0 ? ` + B/L ${fmtUSD(line.shipmentFee)}/lô` : ''}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  });
                 })}
               </tbody>
             </table>
@@ -1224,10 +1335,22 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     <th className="text-left">Cước chính</th>
                     <th className="text-left">Bảo hiểm</th>
                     <th className="text-left">Điểm chuyển rủi ro</th>
-                    <th className="text-center">Giá EXW (USD)</th>
-                    <th className="text-center">Phí áp dụng (USD)</th>
-                    <th className="text-center">Bảo hiểm (USD)</th>
-                    <th className="text-center">Giá chào dự kiến (USD)</th>
+                    <th className="text-center">
+                      Giá EXW
+                      <span className="th-unit">(USD)</span>
+                    </th>
+                    <th className="text-center">
+                      Phí áp dụng
+                      <span className="th-unit">(USD)</span>
+                    </th>
+                    <th className="text-center">
+                      Bảo hiểm
+                      <span className="th-unit">(USD)</span>
+                    </th>
+                    <th className="text-center">
+                      Giá chào dự kiến
+                      <span className="th-unit">(USD)</span>
+                    </th>
                     <th className="text-center">Áp dụng K4</th>
                   </tr>
                 </thead>
@@ -1241,10 +1364,10 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                         <td className="text-left">{item.row.freightLabel}</td>
                         <td className="text-left">{item.row.insLabel}</td>
                         <td className="text-left">{item.row.riskLabel}</td>
-                        <td className="text-center font-mono">{fmtUSD(item.exwVal)}</td>
-                        <td className="text-center font-mono">{fmtUSD(item.appliedFees)}</td>
-                        <td className="text-center font-mono">{fmtUSD(item.ins)} {item.insLabel && <div className="text-[10px]">{item.insLabel}</div>}</td>
-                        <td className="text-center font-mono font-extrabold">{fmtUSD(item.total)}</td>
+                        <td className="text-center font-mono whitespace-nowrap">{fmtUSD(item.exwVal)}</td>
+                        <td className="text-center font-mono whitespace-nowrap">{fmtUSD(item.appliedFees)}</td>
+                        <td className="text-center font-mono whitespace-nowrap">{fmtUSD(item.ins)} {item.insLabel && <div className="text-[10px]">{item.insLabel}</div>}</td>
+                        <td className="text-center font-mono font-extrabold whitespace-nowrap">{fmtUSD(item.total)}</td>
                         <td className="text-center">
                           <button
                             type="button"
@@ -1720,10 +1843,19 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                 <th className="text-center">Số Báo giá / Đơn</th>
                 <th className="text-left">NV XNK</th>
                 <th className="text-left">Tuyến / Container</th>
-                <th className="text-center">Giá vốn (USD)</th>
-                <th className="text-center">Cước + BB + BH (USD)</th>
+                <th className="text-center">
+                  Giá vốn
+                  <span className="th-unit">(USD)</span>
+                </th>
+                <th className="text-center">
+                  Cước + BB + BH
+                  <span className="th-unit">(USD)</span>
+                </th>
                 <th className="text-center">Incoterm</th>
-                <th className="text-center">Giá chào chốt (USD)</th>
+                <th className="text-center">
+                  Giá chào chốt
+                  <span className="th-unit">(USD)</span>
+                </th>
                 <th className="text-center">Trạng thái &amp; Chứng từ</th>
               </tr>
             </thead>
@@ -1761,7 +1893,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       <div className="font-mono font-bold">{p.schedule_id || '-'}</div>
                       <div className="text-[11px]">{p.container_type}</div>
                     </td>
-                    <td className="text-center font-mono font-bold">{fmtUSD(p.goods_cost)}</td>
+                    <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(p.goods_cost)}</td>
                     <td className="text-left font-mono text-[11px] whitespace-nowrap">
                       <div className="flex justify-between gap-2">
                         <span className="opacity-75">Cước:</span>
@@ -1777,7 +1909,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       </div>
                     </td>
                     <td className="text-center font-mono font-bold">{p.recommended_incoterm}</td>
-                    <td className="text-center font-mono font-extrabold">{fmtUSD(p.final_selling_price)}</td>
+                    <td className="text-center font-mono font-extrabold whitespace-nowrap">{fmtUSD(p.final_selling_price)}</td>
                     <td className="text-center space-y-1">
                       <div>
                         <span className="keep-badge-color inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold">

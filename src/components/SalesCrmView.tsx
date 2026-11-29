@@ -1412,7 +1412,9 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                   <th className="text-center">Mã đơn</th>
                   <th className="text-left">Khách hàng</th>
                   <th className="text-left">Sản phẩm &amp; Đóng gói</th>
-                  <th className="text-center">KL Net</th>
+                  <th className="text-center">
+                    KL Net<span className="th-unit">(KG)</span>
+                  </th>
                   <th className="text-center">Incoterm / TT</th>
                   <th className="text-center">Trạng thái</th>
                   <th className="text-center">Thao tác</th>
@@ -1443,7 +1445,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                             {items.map((it, idx) => (
                               <div key={idx} className="text-xs">
                                 <span className="font-bold">{it.name}</span>{' '}
-                                <span className="font-mono font-bold">({fmtNumber(it.weight)} KG)</span>
+                                <span className="font-mono font-bold whitespace-nowrap">({fmtNumber(it.weight)} KG)</span>
                               </div>
                             ))}
                           </div>
@@ -2059,7 +2061,9 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                   <th className="text-left">Khách hàng</th>
                   <th className="text-left">Sản phẩm · KL</th>
                   <th className="text-center">Incoterm</th>
-                  <th className="text-center">Giá chào (USD)</th>
+                  <th className="text-center">
+                    Giá chào<span className="th-unit">(USD)</span>
+                  </th>
                   <th className="text-center">Trạng thái &amp; Follow-up</th>
                   <th className="text-center">Thao tác</th>
                 </tr>
@@ -2110,10 +2114,10 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                         <div className="text-[11px] opacity-80">{cus?.country || '-'} · {inq.email || cus?.email || '-'}</div>
                       </td>
                       <td className="text-left text-xs">
-                        {inq.product_name_vie || inq.sku_code} · <span className="font-mono font-bold">{fmtNumber(inq.net_weight_kgs)} KG</span>
+                        {inq.product_name_vie || inq.sku_code} · <span className="font-mono font-bold whitespace-nowrap">{fmtNumber(inq.net_weight_kgs)} KG</span>
                       </td>
                       <td className="text-center font-mono font-bold">{prop?.recommended_incoterm || inq.desired_incoterm}</td>
-                      <td className="text-center font-mono font-extrabold">
+                      <td className="text-center font-mono font-extrabold whitespace-nowrap">
                         {prop ? fmtUSD(prop.final_selling_price) : <span className="opacity-65 italic">Chờ XNK</span>}
                       </td>
                       <td className="text-center">
@@ -2479,7 +2483,9 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                   <th className="text-left">Khách hàng</th>
                   <th className="text-left">Sản phẩm · KL</th>
                   <th className="text-center">Incoterm / TT</th>
-                  <th className="text-center">Giá trị (USD)</th>
+                  <th className="text-center">
+                    Giá trị<span className="th-unit">(USD)</span>
+                  </th>
                   <th className="text-center">Trạng thái &amp; Cọc / L/C</th>
                   <th className="text-center">Hồ sơ &amp; Xác nhận</th>
                 </tr>
@@ -2505,13 +2511,13 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                       </td>
                       <td className="text-left">
                         <div className="font-mono font-bold">{ord.sku_code}</div>
-                        <div className="text-[11px] font-mono">{fmtNumber(ord.nw_confirmed_kgs)} KG</div>
+                        <div className="text-[11px] font-mono whitespace-nowrap">{fmtNumber(ord.nw_confirmed_kgs)} KG</div>
                       </td>
                       <td className="text-center">
                         <div className="font-mono font-bold">{ord.applied_incoterm}</div>
                         <div className="text-[11px]">{ord.payment_terms}</div>
                       </td>
-                      <td className="text-center font-mono font-extrabold">{fmtUSD(ord.contract_value)}</td>
+                      <td className="text-center font-mono font-extrabold whitespace-nowrap">{fmtUSD(ord.contract_value)}</td>
                       <td className="text-center">
                         <div className="flex flex-col items-center gap-1">
                           <span className={`keep-badge-color inline-block px-2 py-0.5 rounded text-[11px] font-bold ${isLocked ? 'bg-[#0f4a33] text-[#fff5d6]' : 'bg-[#f4d98a] text-[#07281c]'}`}>

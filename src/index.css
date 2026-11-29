@@ -190,9 +190,20 @@ html, body, #root {
   text-transform: uppercase;
   font-size: 11px;
   letter-spacing: 0.03em;
-  padding: 10px 12px;
+  padding: 9px 12px;
+  line-height: 1.25;
   border-bottom: 2px solid var(--border);
   white-space: nowrap;
+}
+
+.agri-table thead th .th-unit {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.9;
+  margin-top: 2px;
+  letter-spacing: 0.02em;
+  text-align: center;
 }
 
 .agri-table tbody tr:nth-child(odd) {

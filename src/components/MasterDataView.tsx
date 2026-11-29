@@ -73,6 +73,7 @@ import {
 import {
   downloadTemplateDocx,
   openDocumentWithSignedUrl,
+  uploadProductImageJpg,
   uploadShippingLineLogo,
   uploadTemplateDocx,
   upsertTemplatePlaceholders,
@@ -392,6 +393,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     rows: ProductDraft[];
   }>({ open: false, isEdit: false, lockedGroup: '', rows: [] });
   const [prodSaving, setProdSaving] = useState(false);
+  const [prodImgUploadingIdx, setProdImgUploadingIdx] = useState<number | null>(null);
+  const [prodImgCacheBust, setProdImgCacheBust] = useState<number>(0);
 
   const [schModal, setSchModal] = useState<{
     open: boolean;
@@ -688,7 +691,10 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <th className="text-center whitespace-nowrap">SKU</th>
                   <th className="text-left">NHÓM HÀNG</th>
                   <th className="text-left">TÊN TIẾNG VIỆT / ENGLISH</th>
-                  <th className="text-center whitespace-nowrap">GIÁ VỐN (USD/KG)</th>
+                  <th className="text-center whitespace-nowrap">
+                    GIÁ VỐN
+                    <span className="th-unit">(USD/KG)</span>
+                  </th>
                   <th className="text-center whitespace-nowrap">HS CODE</th>
                   <th className="text-center">LOẠI CONT / NHIỆT ĐỘ</th>
                   <th className="text-center">THAO TÁC</th>
@@ -947,25 +953,85 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="block font-bold mb-1">Đường dẫn Hình ảnh Sản phẩm (image_url)</label>
-                        <div className="flex items-center gap-3">
+                        <label className="block font-bold mb-1">Hình ảnh Sản phẩm (chỉ nhận định dạng .jpg)</label>
+                        <div className="flex flex-wrap items-center gap-3 p-2.5 rounded-xl bg-[#07281c]/40 border border-dashed border-[#f4d98a]/50">
                           <ProductThumbnail
-                            url={row.image_url}
-                            alt={row.product_name_vie || row.sku_code}
-                            sizeClass="w-10 h-10"
-                          />
-                          <input
-                            type="url"
-                            placeholder="VD: https://example.com/product.jpg"
-                            value={row.image_url}
-                            onChange={(e) =>
-                              setProdModal((prev) => ({
-                                ...prev,
-                                rows: prev.rows.map((r, i) => (i === idx ? { ...r, image_url: e.target.value } : r)),
-                              }))
+                            url={
+                              row.image_url
+                                ? `${row.image_url}${prodImgCacheBust ? `${row.image_url.includes('?') ? '&' : '?'}v=${prodImgCacheBust}` : ''}`
+                                : ''
                             }
-                            className="agri-input flex-1"
+                            alt={row.product_name_vie || row.sku_code}
+                            sizeClass="w-14 h-14"
                           />
+                          <div className="flex-1 min-w-[180px] space-y-1">
+                            <div className="text-[11px] text-[#d2ebe0]">
+                              {row.image_url
+                                ? 'Ảnh đã tải lên Storage (products/' + (row.sku_code.trim() || 'SKU') + '.jpg)'
+                                : 'Chưa có ảnh sản phẩm. Tải tệp .jpg từ máy tính để lưu vào Supabase Storage.'}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label
+                                className={`px-3 py-1.5 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] font-extrabold text-[11px] inline-flex items-center gap-1.5 cursor-pointer hover:brightness-105 ${
+                                  prodImgUploadingIdx === idx ? 'opacity-60 pointer-events-none' : ''
+                                }`}
+                              >
+                                {prodImgUploadingIdx === idx ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Upload className="w-3.5 h-3.5" />
+                                )}
+                                <span>{prodImgUploadingIdx === idx ? 'Đang tải ảnh...' : 'Tải ảnh từ máy (.jpg)'}</span>
+                                <input
+                                  type="file"
+                                  accept=".jpg"
+                                  disabled={prodImgUploadingIdx === idx}
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0] || null;
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    if (!file.name.trim().toLowerCase().endsWith('.jpg')) {
+                                      onToast('warning', 'Chỉ hỗ trợ tải lên ảnh định dạng .jpg');
+                                      return;
+                                    }
+                                    if (!row.sku_code.trim()) {
+                                      onToast('warning', 'Vui lòng nhập SKU Code trước khi tải ảnh sản phẩm.');
+                                      return;
+                                    }
+                                    setProdImgUploadingIdx(idx);
+                                    try {
+                                      const publicUrl = await uploadProductImageJpg(row.sku_code, file);
+                                      setProdImgCacheBust(Date.now());
+                                      setProdModal((prev) => ({
+                                        ...prev,
+                                        rows: prev.rows.map((r, i) => (i === idx ? { ...r, image_url: publicUrl } : r)),
+                                      }));
+                                      onToast('success', `Đã tải ảnh sản phẩm ${row.sku_code.trim()}.jpg thành công.`);
+                                    } catch (err: any) {
+                                      onToast('error', err?.message || 'Tải ảnh sản phẩm thất bại.');
+                                    } finally {
+                                      setProdImgUploadingIdx(null);
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {row.image_url && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setProdModal((prev) => ({
+                                      ...prev,
+                                      rows: prev.rows.map((r, i) => (i === idx ? { ...r, image_url: '' } : r)),
+                                    }))
+                                  }
+                                  className="px-2 py-1 rounded bg-[#8c3b3b] text-white text-[10.5px] font-bold cursor-pointer"
+                                >
+                                  Gỡ ảnh
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1164,9 +1230,18 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <th className="text-left">HÃNG TÀU / TÀU</th>
                   <th className="text-left">TUYẾN (POL → POD · QUỐC GIA)</th>
                   <th className="text-left">ETD / ETA</th>
-                  <th className="text-left">20'DC / 40'DC / 40'HC (USD)</th>
-                  <th className="text-left">20'RF / 40'RF / 40'RH (USD)</th>
-                  <th className="text-left">PHỤ PHÍ TÀU (USD)</th>
+                  <th className="text-center">
+                    Cước cont khô - THC
+                    <span className="th-unit">(USD)</span>
+                  </th>
+                  <th className="text-center">
+                    Cước cont lạnh - THC
+                    <span className="th-unit">(USD)</span>
+                  </th>
+                  <th className="text-center">
+                    PHỤ PHÍ TÀU
+                    <span className="th-unit">(USD)</span>
+                  </th>
                   <th className="text-center">HẾT HẠN</th>
                   <th className="text-center">THAO TÁC</th>
                 </tr>
@@ -1180,23 +1255,19 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       : exp.state === 'EXPIRING'
                       ? 'text-amber-700 font-bold group-hover:text-yellow-300'
                       : 'text-emerald-950 font-semibold group-hover:text-white';
-                  const thcDryTxt =
-                    s.thc_20_dry > 0 || s.thc_40_dry > 0
-                      ? `THC Khô: ${fmtUSD(s.thc_20_dry)} / ${fmtUSD(s.thc_40_dry)}`
-                      : '';
-                  const thcRfTxt =
-                    s.thc_20_reefer > 0 || s.thc_40_reefer > 0
-                      ? `THC Lạnh: ${fmtUSD(s.thc_20_reefer)} / ${fmtUSD(s.thc_40_reefer)}`
-                      : '';
-                  const fuelParts = [
-                    s.baf_fee > 0 ? `BAF ${fmtUSD(s.baf_fee)}` : '',
-                    s.lss_fee > 0 ? `LSS ${fmtUSD(s.lss_fee)}` : '',
-                    s.pss_fee > 0 ? `PSS ${fmtUSD(s.pss_fee)}` : '',
-                  ].filter(Boolean);
-                  const docSealVal =
-                    s.bill_seal_fee_shipment > 0
-                      ? s.bill_seal_fee_shipment
-                      : s.b_l_fee + s.seal_fee;
+                  const surchargeItems: string[] = [];
+                  if (s.baf_fee > 0) surchargeItems.push(`BAF: ${fmtUSD(s.baf_fee)}`);
+                  if (s.lss_fee > 0) surchargeItems.push(`LSS: ${fmtUSD(s.lss_fee)}`);
+                  if (s.pss_fee > 0) surchargeItems.push(`PSS: ${fmtUSD(s.pss_fee)}`);
+                  if (s.b_l_fee > 0) surchargeItems.push(`B/L: ${fmtUSD(s.b_l_fee)}`);
+                  if (s.seal_fee > 0) surchargeItems.push(`Seal: ${fmtUSD(s.seal_fee)}/cont`);
+                  if (s.b_l_fee <= 0 && s.seal_fee <= 0 && s.bill_seal_fee_shipment > 0) {
+                    surchargeItems.push(`B/L+Seal: ${fmtUSD(s.bill_seal_fee_shipment)}/lô`);
+                  }
+                  const surchargeRows: string[][] = [];
+                  for (let i = 0; i < surchargeItems.length; i += 2) {
+                    surchargeRows.push(surchargeItems.slice(i, i + 2));
+                  }
                   return (
                     <tr key={s.schedule_id} className="group">
                       <td className="py-2.5 text-center font-mono font-bold whitespace-nowrap">{s.schedule_id}</td>
@@ -1222,28 +1293,21 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                         <div>ETA: {formatDateDDMMYYYY(s.eta)}</div>
                       </td>
                       <td className="py-2.5 text-left font-mono text-xs whitespace-nowrap leading-5">
-                        <div>20'DC: {fmtUSD(s.rate_20_dc)}</div>
-                        <div>40'DC: {fmtUSD(s.rate_40_dc)}</div>
-                        <div>40'HC: {fmtUSD(s.rate_40_hc)}</div>
+                        <div>20'DC: {fmtUSD(s.rate_20_dc)} - {fmtUSD(s.thc_20_dry)}</div>
+                        <div>40'DC: {fmtUSD(s.rate_40_dc)} - {fmtUSD(s.thc_40_dry)}</div>
+                        <div>40'HC: {fmtUSD(s.rate_40_hc)} - {fmtUSD(s.thc_40_dry)}</div>
                       </td>
                       <td className="py-2.5 text-left font-mono text-xs whitespace-nowrap leading-5">
-                        <div>20'RF: {fmtUSD(s.rate_20_rf)}</div>
-                        <div>40'RF: {fmtUSD(s.rate_40_rf)}</div>
-                        <div>40'RH: {fmtUSD(s.rate_40_rh)}</div>
+                        <div>20'RF: {fmtUSD(s.rate_20_rf)} - {fmtUSD(s.thc_20_reefer)}</div>
+                        <div>40'RF: {fmtUSD(s.rate_40_rf)} - {fmtUSD(s.thc_40_reefer)}</div>
+                        <div>40'RH: {fmtUSD(s.rate_40_rh)} - {fmtUSD(s.thc_40_reefer)}</div>
                       </td>
-                      <td className="py-2.5 text-left font-mono text-[11px] whitespace-nowrap leading-4 space-y-0.5">
-                        {thcDryTxt && <div>{thcDryTxt}</div>}
-                        {thcRfTxt && <div>{thcRfTxt}</div>}
-                        {fuelParts.length > 0 && <div>{fuelParts.join(' · ')}</div>}
-                        {docSealVal > 0 && (
-                          <div>
-                            B/L+Seal: {fmtUSD(docSealVal)}
-                            {s.bill_seal_fee_shipment <= 0 && (s.b_l_fee > 0 || s.seal_fee > 0)
-                              ? ` (${fmtUSD(s.b_l_fee)}+${fmtUSD(s.seal_fee)})`
-                              : ''}
-                          </div>
-                        )}
-                        {!thcDryTxt && !thcRfTxt && fuelParts.length === 0 && docSealVal <= 0 && (
+                      <td className="py-2.5 text-left font-mono text-[11px] whitespace-nowrap leading-5">
+                        {surchargeRows.length > 0 ? (
+                          surchargeRows.map((pair, idx) => (
+                            <div key={idx}>{pair.join(' · ')}</div>
+                          ))
+                        ) : (
                           <span className="opacity-60 italic">Chưa nhập phụ phí</span>
                         )}
                       </td>
@@ -1890,7 +1954,10 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <th className="text-center">Mã phí</th>
                   <th className="text-left">Tên Tiếng Việt / ENG</th>
                   <th className="text-center">Phạm vi / ĐVT</th>
-                  <th className="text-center">Đơn giá chuẩn (USD)</th>
+                  <th className="text-center">
+                    Đơn giá chuẩn
+                    <span className="th-unit">(USD)</span>
+                  </th>
                   <th className="text-center">Thao tác</th>
                 </tr>
               </thead>

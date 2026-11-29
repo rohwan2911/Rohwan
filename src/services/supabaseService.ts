@@ -1102,6 +1102,33 @@ export async function uploadShippingLineLogo(shippingLine: string, file: File): 
   return data.publicUrl;
 }
 
+export async function uploadProductImageJpg(skuCode: string, file: File): Promise<string> {
+  assertConfigured();
+  const cleanSku = String(skuCode || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '_');
+  if (!cleanSku) {
+    throw new Error('Vui lòng nhập mã SKU trước khi tải ảnh sản phẩm.');
+  }
+  const fileNameLower = String(file.name || '').trim().toLowerCase();
+  if (!fileNameLower.endsWith('.jpg')) {
+    throw new Error('Chỉ hỗ trợ tải lên ảnh định dạng .jpg');
+  }
+  const path = `products/${cleanSku}.jpg`;
+  const { error } = await supabase.storage.from('images').upload(path, file, {
+    upsert: true,
+    contentType: 'image/jpeg',
+  });
+  if (error) {
+    throw new Error(`Không thể tải ảnh sản phẩm lên Storage: ${error.message}`);
+  }
+  const { data } = supabase.storage.from('images').getPublicUrl(path);
+  if (!data?.publicUrl) {
+    throw new Error('Không lấy được đường dẫn công khai của ảnh sản phẩm.');
+  }
+  return data.publicUrl;
+}
+
 export async function upsertScheduleDirect(row: ShippingSchedule, isEdit: boolean): Promise<void> {
   assertConfigured();
   const clean: ShippingSchedule = {

@@ -42,7 +42,16 @@ import type {
   ToastMessage,
   ViewId,
 } from './types';
-import { fmtUSD, isQuickCaptureStatus, isWaitingPricingStatus, normalizeRole, WORKFLOW_STATUS } from './utils/calculations';
+import {
+  fmtUSD,
+  isPricedReadyStatus,
+  isQuickCaptureStatus,
+  isRepriceRequestedStatus,
+  isSentWaitingCustomerStatus,
+  isWaitingPricingStatus,
+  normalizeRole,
+  WORKFLOW_STATUS,
+} from './utils/calculations';
 import { LoginScreen } from './components/LoginScreen';
 import { NAV_GROUPS, Sidebar, TopHeader } from './components/SidebarHeader';
 import { DashboardView } from './components/DashboardView';
@@ -208,8 +217,16 @@ export const App: React.FC = () => {
     return data.inquiries.filter((i) => isQuickCaptureStatus(i.inquiry_status)).length;
   }, [data.inquiries]);
 
+  const pendingQuotationCount = useMemo(() => {
+    return data.inquiries.filter(
+      (i) => isPricedReadyStatus(i.inquiry_status) || isSentWaitingCustomerStatus(i.inquiry_status)
+    ).length;
+  }, [data.inquiries]);
+
   const pendingPricingCount = useMemo(() => {
-    return data.inquiries.filter((i) => isWaitingPricingStatus(i.inquiry_status)).length;
+    return data.inquiries.filter(
+      (i) => isWaitingPricingStatus(i.inquiry_status) || isRepriceRequestedStatus(i.inquiry_status)
+    ).length;
   }, [data.inquiries]);
 
   const pendingSignCount = useMemo(() => {
@@ -249,6 +266,7 @@ export const App: React.FC = () => {
         activeView={activeView}
         collapsed={sidebarCollapsed}
         pendingQuickLogCount={pendingQuickLogCount}
+        pendingQuotationCount={pendingQuotationCount}
         pendingPricingCount={pendingPricingCount}
         pendingSignCount={pendingSignCount}
         onToggleCollapse={() => {

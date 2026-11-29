@@ -92,6 +92,7 @@ interface SidebarProps {
   activeView: ViewId;
   collapsed: boolean;
   pendingQuickLogCount: number;
+  pendingQuotationCount: number;
   pendingPricingCount: number;
   pendingSignCount: number;
   onToggleCollapse: () => void;
@@ -107,6 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeView,
   collapsed,
   pendingQuickLogCount,
+  pendingQuotationCount,
   pendingPricingCount,
   pendingSignCount,
   onToggleCollapse,
@@ -183,6 +185,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {item.id === 'sales-inquiry' && pendingQuickLogCount > 0 && (
                         <em className="not-italic sidebar-hide-collapsed px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0">
                           {pendingQuickLogCount}
+                        </em>
+                      )}
+                      {item.id === 'sales-quotation' && pendingQuotationCount > 0 && (
+                        <em className="not-italic sidebar-hide-collapsed px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0">
+                          {pendingQuotationCount}
                         </em>
                       )}
                       {item.id === 'xnk-pricing' && pendingPricingCount > 0 && (

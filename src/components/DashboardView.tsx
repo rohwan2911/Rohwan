@@ -323,7 +323,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <th className="text-center">Mã đơn</th>
                     <th className="text-left">Khách hàng</th>
                     <th className="text-left">Sản phẩm</th>
-                    <th className="text-center">KL (KG)</th>
+                    <th className="text-center">
+                      KL NET<span className="th-unit">(KG)</span>
+                    </th>
                     <th className="text-center">Incoterm</th>
                     <th className="text-center">Trạng thái</th>
                   </tr>

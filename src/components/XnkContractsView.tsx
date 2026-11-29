@@ -371,7 +371,9 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                 <th className="text-left">Sản phẩm · KL</th>
                 <th className="text-center">Incoterm / TT</th>
                 <th className="text-left">POL → POD / Booking</th>
-                <th className="text-center">Giá trị HĐ (USD)</th>
+                <th className="text-center">
+                  Giá trị HĐ<span className="th-unit">(USD)</span>
+                </th>
                 <th className="text-center">Trạng thái</th>
                 <th className="text-center">Thao tác</th>
               </tr>
@@ -421,7 +423,7 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                     </td>
                     <td className="text-left">
                       <div className="font-mono font-bold">{ord.sku_code}</div>
-                      <div className="font-mono text-[11px]">{fmtNumber(ord.nw_confirmed_kgs)} KG</div>
+                      <div className="font-mono text-[11px] whitespace-nowrap">{fmtNumber(ord.nw_confirmed_kgs)} KG</div>
                     </td>
                     <td className="text-center">
                       <div className="font-mono font-bold">{ord.applied_incoterm}</div>
@@ -431,7 +433,7 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                       <div className="font-semibold">{ord.pol} → {ord.pod}</div>
                       {meta?.bk_no && <div className="font-mono text-[11px]">BK: {meta.bk_no}</div>}
                     </td>
-                    <td className="text-center font-mono font-extrabold">{fmtUSD(ord.contract_value)}</td>
+                    <td className="text-center font-mono font-extrabold whitespace-nowrap">{fmtUSD(ord.contract_value)}</td>
                     <td className="text-center">
                       <div className="flex flex-col items-center gap-1">
                         <span className="keep-badge-color inline-block px-2 py-0.5 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold">
