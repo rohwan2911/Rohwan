@@ -19,6 +19,9 @@ import {
   FileText,
   Loader2,
   AlertTriangle,
+  Lock,
+  Unlock,
+  Mail,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import mammoth from 'mammoth';
@@ -90,9 +93,12 @@ interface AiChatMessage {
 interface MultiFwdQuoteItem {
   id: string;
   fwdName: string;
+  proposedPod?: string;
   scheduleNote: string;
   quoteRef: string;
   currencyBasis: string;
+  contactEmail?: string;
+  emailThreadRef?: string;
   oceanLocalStr: string;
   oceanLocalNote: string;
   truckingStr: string;
@@ -113,9 +119,12 @@ function createBlankFwdQuote(idx: number): MultiFwdQuoteItem {
   return {
     id: `fwd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     fwdName: `FWD #${idx}`,
+    proposedPod: '',
     scheduleNote: '',
     quoteRef: '',
     currencyBasis: 'USD / Lô (hoặc W/M)',
+    contactEmail: '',
+    emailThreadRef: '',
     oceanLocalStr: '',
     oceanLocalNote: 'Ocean Freight + CFS/THC/B/L/Local',
     truckingStr: '',
@@ -203,6 +212,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
   const [selectedScheduleRowKey, setSelectedScheduleRowKey] = useState('');
   const [khung2Collapsed, setKhung2Collapsed] = useState(false);
+  const [bookingChannelLock, setBookingChannelLock] = useState<'NONE' | 'CARRIER' | 'FWD'>('NONE');
 
   // Multi-FWD Floating Comparison Modal (persisted per order_id in localStorage)
   const [multiFwdModalOpen, setMultiFwdModalOpen] = useState(false);
@@ -1116,8 +1126,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
 
     setShowFwdCompare(true);
     setExecOption(mix.hasLcl ? 'FWD_ALL' : 'HYBRID');
+    setBookingChannelLock('FWD');
     setMultiFwdModalOpen(false);
-    onToast('success', `Đã áp dụng báo giá từ ${q.fwdName || 'FWD'} vào bảng tính chi phí (các ô vẫn mở chỉnh sửa tự do).`);
+    onToast('success', `Đã áp dụng báo giá từ ${q.fwdName || 'FWD'} và khóa chéo kênh Hãng tàu trực tiếp (có thể mở khóa bất cứ lúc nào).`);
   };
 
   const handleResetMultiFwdData = () => {
@@ -1315,16 +1326,15 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   )}
                 </div>
 
-                {/* Automatic Under-1-Container FWD Recommendation Trigger */}
-                {(mix.hasLcl || (mix.total === 0 && palletPool.totalCbm > 0)) && (
+                {/* Automatic Under-1-Container FWD Recommendation Trigger (strictly < 1 full container / < 55% cont 20') */}
+                {mix.total === 0 && (mix.hasLcl || palletPool.totalCbm > 0) && (
                   <div className="mt-2 rounded-xl bg-[#0f4a33] border border-[#f4d98a]/80 px-3 py-2 text-[#fff5d6] flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-[#f4d98a] shrink-0" />
                       <span>
-                        <strong>Gợi ý đặt qua Forwarder (FWD):</strong>{' '}
-                        {mix.total > 0
-                          ? `Lô hàng có phần lẻ LCL (${fmtDecimal(mix.lclCbm, 2)} CBM / ${fmtDecimal(mix.lclWm, 2)} W/M < 55% cont 20'). Nên so sánh báo giá nhiều FWD cho phần hàng lẻ.`
-                          : `Lô hàng dưới 1 container nguyên (${fmtDecimal(palletPool.totalCbm, 2)} CBM · ${fmtDecimal(palletPool.totalGrossWeightKg / 1000, 2)} Tấn). Nên thuê FWD ghép LCL để tối ưu chi phí.`}
+                        <strong>Gợi ý đặt qua Forwarder (FWD · LCL):</strong>{' '}
+                        Lô hàng dưới 1 container nguyên ({fmtDecimal(palletPool.totalCbm, 2)} CBM ·{' '}
+                        {fmtDecimal(palletPool.totalGrossWeightKg / 1000, 2)} Tấn · &lt;55% cont 20'). Nên so sánh báo giá nhiều FWD để tối ưu chi phí.
                       </span>
                     </div>
                     <button
@@ -1349,7 +1359,24 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
               <Ship className="w-4 h-4 text-[#f4d98a]" /> Khung 2 · So sánh &amp; Chọn Lịch Tàu ({selectedScheduleId || 'Chưa chọn'})
             </h3>
-            {selectedScheduleId && (
+            {bookingChannelLock === 'CARRIER' && (
+              <span className="keep-badge-color px-2 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10.5px] font-extrabold inline-flex items-center gap-1">
+                <Lock className="w-3 h-3" /> Đang chọn Hãng tàu (Khóa FWD)
+              </span>
+            )}
+            {bookingChannelLock !== 'NONE' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBookingChannelLock('NONE');
+                  onToast('info', 'Đã mở khóa chéo kênh đặt chỗ (Hãng tàu ↔ FWD).');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Unlock className="w-3 h-3" /> Mở khóa kênh
+              </button>
+            )}
+            {selectedScheduleId && bookingChannelLock !== 'FWD' && (
               <button
                 type="button"
                 onClick={() => setKhung2Collapsed((v) => !v)}
@@ -1396,7 +1423,15 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             </div>
           </div>
         </div>
-        <div className="agri-table-wrap">
+        {bookingChannelLock === 'FWD' && (
+          <div className="rounded-xl bg-[#07281c]/70 border border-[#f4d98a]/70 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#fff5d6]">
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-[#f4d98a]" />
+              Đã khóa chọn lịch Hãng tàu trực tiếp vì đơn hàng đang sử dụng báo giá <strong>Forwarder (FWD)</strong>. Bấm <strong>Mở khóa kênh</strong> nếu muốn chuyển lại Hãng tàu.
+            </span>
+          </div>
+        )}
+        <div className={`agri-table-wrap ${bookingChannelLock === 'FWD' ? 'opacity-55 pointer-events-none' : ''}`}>
           <div
             className="agri-table-scroll"
             style={{ maxHeight: khung2Collapsed ? '180px' : '285px', overflowY: 'auto' }}
@@ -1515,6 +1550,10 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   const isGroupAlt = evIdx % 2 === 1;
 
                   const handleSelectContainerRow = (line: (typeof itemRows)[number], rowKey: string) => {
+                    if (bookingChannelLock === 'FWD') {
+                      onToast('warning', 'Đang khóa theo kênh Forwarder (FWD). Bấm "Mở khóa kênh" để chuyển sang Hãng tàu.');
+                      return;
+                    }
                     const alreadySelected =
                       selectedScheduleId === sid &&
                       (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : false);
@@ -1522,10 +1561,12 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       setSelectedScheduleId('');
                       setSelectedScheduleRowKey('');
                       setKhung2Collapsed(false);
+                      setBookingChannelLock('NONE');
                       return;
                     }
                     setSelectedScheduleId(sid);
                     setSelectedScheduleRowKey(rowKey);
+                    setBookingChannelLock('CARRIER');
                     // Auto-populate container mix if user clicked a preview row before setting container qty
                     if (mix.total === 0 && !mix.hasLcl && !line.isLcl) {
                       setQ20dc(line.code === "20'DC" ? 1 : 0);
@@ -2377,6 +2418,29 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
           ? fwdQuotes.find((q) => q.id === activePreviewFwdId) || null
           : null;
 
+        // Smart Quote Grouping by Cargo Attributes (Product Name/Category + Cold/Dry + Volume/Weight Scale + Inquiry Batch)
+        const isColdCargo =
+          itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name)) ||
+          mix.reefer > 0;
+        const cargoNames = Array.from(
+          new Set(
+            itemsState
+              .map((it) => {
+                const p = data.products.find((pr) => pr.sku_code === it.sku);
+                return p?.product_name_vie || it.name || '';
+              })
+              .filter(Boolean)
+          )
+        );
+        const cargoGroupSummary = [
+          cargoNames.length > 0 ? cargoNames.slice(0, 2).join(', ') : 'Lô hàng xuất khẩu',
+          isColdCargo ? 'Hàng Lạnh (Reefer)' : 'Hàng Khô (Dry)',
+          mix.hasLcl || mix.total === 0
+            ? `LCL ${fmtDecimal(palletPool.totalCbm, 2)} CBM · ${fmtNumber(palletPool.totalGrossWeightKg)} KG`
+            : mix.summaryStr,
+          selectedOrderId ? `Đợt ${selectedOrderId}` : 'Đợt nháp',
+        ].join(' · ');
+
         return (
           <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
             <div className="relative bg-[#547d59] border-2 border-[#f4d98a]/80 rounded-2xl shadow-2xl w-[85vw] max-w-[1440px] max-h-[90vh] flex flex-col overflow-hidden text-[#f4f8f5]">
@@ -2385,11 +2449,16 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                 <div>
                   <h3 className="text-base font-extrabold text-[#fff5d6] flex items-center gap-2">
                     <Scale className="w-4 h-4 text-[#f4d98a]" />
-                    So sánh Báo giá Nhiều Forwarder (FWD) · {selectedOrderId || 'Nháp'}
+                    So sánh Báo giá Nhiều Forwarder (FWD)
                   </h3>
-                  <p className="text-[11px] text-[#d2ebe0] mt-0.5">
-                    Tải ảnh/file báo giá (.jpg, .png, .pdf, .xlsx, .docx) để AI quét điền sẵn · Mọi ô đều mở chỉnh sửa tự do · Tự động lưu theo mã đơn.
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="keep-badge-color px-2 py-0.5 rounded bg-[#07281c] border border-[#f4d98a]/50 text-[#f4d98a] font-bold">
+                      Nhóm theo thuộc tính hàng: {cargoGroupSummary}
+                    </span>
+                    <span className="text-[#d2ebe0] opacity-85">
+                      (Không khóa cứng theo mã SKU hay POD — mỗi FWD có thể đề xuất POD riêng)
+                    </span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -2437,6 +2506,25 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                 </div>
               </div>
 
+              {bookingChannelLock === 'CARRIER' && (
+                <div className="px-5 py-2 bg-[#07281c] border-b border-[#f4d98a]/50 flex flex-wrap items-center justify-between gap-2 text-xs text-[#fff5d6] shrink-0">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[#f4d98a]" />
+                    Đơn hàng đang khóa theo kênh <strong>Hãng tàu trực tiếp ({selectedScheduleId})</strong>. Mở khóa nếu bạn muốn chuyển sang áp dụng báo giá FWD.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBookingChannelLock('NONE');
+                      onToast('info', 'Đã mở khóa kênh — bạn có thể áp dụng báo giá FWD.');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Unlock className="w-3 h-3" /> Mở khóa / Chuyển sang FWD
+                  </button>
+                </div>
+              )}
+
               {/* Modal Body: Merged-Left / Split-Right Table + Optional Active-FWD File/Image Viewer Popover */}
               <div className="flex-1 min-h-0 flex overflow-hidden">
                 <div className="flex-1 min-w-0 overflow-auto p-4">
@@ -2444,7 +2532,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     <table className="agri-table merged-split-table no-split-hover w-full">
                       <thead className="sticky top-0 z-10">
                         <tr>
-                          <th className="text-left w-[310px] px-3">Công ty FWD · Lịch tàu · File báo giá</th>
+                          <th className="text-left w-[320px] px-3">Công ty FWD · POD đề xuất · File báo giá</th>
                           <th className="text-left w-[220px] px-3">Hạng mục chi phí</th>
                           <th className="text-center w-[150px] px-2">
                             Đơn giá / Thành tiền
@@ -2555,6 +2643,22 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                                     </div>
 
                                     <div className="grid grid-cols-1 gap-1.5">
+                                      <div className="grid grid-cols-2 gap-1.5">
+                                        <input
+                                          type="text"
+                                          value={q.proposedPod || ''}
+                                          placeholder="POD FWD đề xuất (VD: Tokyo)"
+                                          onChange={(e) => updateFwdQuote(q.id, { proposedPod: e.target.value })}
+                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px]"
+                                        />
+                                        <input
+                                          type="email"
+                                          value={q.contactEmail || ''}
+                                          placeholder="Email FWD (nếu có)"
+                                          onChange={(e) => updateFwdQuote(q.id, { contactEmail: e.target.value })}
+                                          className="w-full px-2 py-1 rounded border border-[#186635]/40 bg-white/90 text-[#07281c] text-[11px] font-mono"
+                                        />
+                                      </div>
                                       <input
                                         type="text"
                                         value={q.scheduleNote}
@@ -2641,10 +2745,19 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                                       </div>
                                       <button
                                         type="button"
+                                        disabled={bookingChannelLock === 'CARRIER'}
                                         onClick={() => applyFwdQuoteToCosting(q)}
-                                        className="keep-btn-style px-3 py-1.5 rounded-lg bg-[#16977f] text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-110"
+                                        className="keep-btn-style px-3 py-1.5 rounded-lg bg-[#16977f] text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
                                       >
-                                        <Check className="w-3.5 h-3.5" /> Áp dụng FWD này
+                                        {bookingChannelLock === 'CARRIER' ? (
+                                          <>
+                                            <Lock className="w-3 h-3" /> Đang khóa Hãng tàu
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Check className="w-3.5 h-3.5" /> Áp dụng FWD này
+                                          </>
+                                        )}
                                       </button>
                                     </div>
                                   </div>

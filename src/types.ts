@@ -263,6 +263,14 @@ export interface OrderLogisticsMeta {
   empty_pickup_depot?: string;
   cy_dropoff_depot?: string;
   booking_note?: string;
+  booking_channel_locked?: 'CARRIER' | 'FWD' | '';
+  booking_contact_email?: string;
+  booking_cc_emails?: string;
+  booking_email_mode?: 'REPLY' | 'NEW' | '';
+  booking_reply_all?: boolean;
+  booking_email_thread_id?: string;
+  booking_email_subject?: string;
+  booking_email_sent_at?: string;
 }
 
 export interface ProposalExtraMeta {

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FileCheck2, Send, ArrowRightCircle, Ship, FolderOpen, Edit3, Eye, FileDown, ShieldCheck, AlertTriangle, Clock, Plus, Building2 } from 'lucide-react';
+import { FileCheck2, Send, ArrowRightCircle, Ship, FolderOpen, Edit3, Eye, FileDown, ShieldCheck, AlertTriangle, Clock, Plus, Building2, Lock, Unlock, Mail, Copy, ExternalLink } from 'lucide-react';
 import type { AppDataState, OrderLogisticsMeta, OrderMaster, ProposalExtraMeta, SysUser, ViewId } from '../types';
 import {
   COMPLETED_ORDER_STATUS,
@@ -1279,6 +1279,11 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
   );
 
   const isFwd = meta.booking_source === 'FWD';
+  const lockedChannel = meta.booking_channel_locked || '';
+  const isCarrierLockedOut = lockedChannel === 'FWD';
+  const isFwdLockedOut = lockedChannel === 'CARRIER';
+  const emailMode: 'REPLY' | 'NEW' = meta.booking_email_mode === 'REPLY' ? 'REPLY' : 'NEW';
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   const scheduleOptions = useMemo(() => {
     const countryLow = (cus?.country || '').trim().toLowerCase();
@@ -1293,6 +1298,90 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
       subLabel: `${s.country} · ${s.vessel || '-'} ${s.voyage || ''} · ETD ${s.etd || '-'}`,
     }));
   }, [data.schedules, cus?.country]);
+
+  const prodObj = data.products.find((p) => p.sku_code === order.sku_code);
+  const defaultEmailSubject = useMemo(() => {
+    const base = `Booking Request - ${order.contract_no} (${order.order_id}) | ${deduplicatePortName(order.pol)} -> ${deduplicatePortName(order.pod)} | ${prop?.container_type || meta.cargo_mode || (isFwd ? 'LCL' : 'FCL')}`;
+    if (emailMode === 'REPLY') {
+      const existing = (meta.booking_email_subject || '').trim();
+      if (existing) return /^re:/i.test(existing) ? existing : `Re: ${existing}`;
+      return `Re: ${base}`;
+    }
+    return (meta.booking_email_subject || '').trim() || base;
+  }, [emailMode, meta.booking_email_subject, order.contract_no, order.order_id, order.pol, order.pod, prop?.container_type, meta.cargo_mode, isFwd]);
+
+  const bookingEmailBody = useMemo(() => {
+    const partnerName = meta.fwd_name || (isFwd ? 'Forwarder Operations Team' : 'Carrier Booking Desk');
+    const lines = [
+      `Dear ${partnerName},`,
+      '',
+      emailMode === 'REPLY'
+        ? `Following up on our quotation email thread${meta.booking_email_thread_id ? ` (Ref/Thread: ${meta.booking_email_thread_id})` : ''}, we would like to confirm the booking for the shipment below:`
+        : `We would like to place a booking request for the following export shipment:`,
+      '',
+      `- Contract / Order Ref: ${order.contract_no} / ${order.order_id}`,
+      `- Commodity: ${prodObj?.product_name_eng || prodObj?.product_name_vie || order.sku_code}`,
+      `- Net Weight: ${fmtNumber(order.nw_confirmed_kgs)} KG`,
+      `- Mode / Container Plan: ${prop?.container_type || meta.cargo_mode || (isFwd ? 'LCL via FWD' : 'FCL Direct Carrier')}`,
+      `- Route: ${deduplicatePortName(order.pol)} -> ${deduplicatePortName(order.pod)}`,
+      `- Target ETD / ETA: ${meta.etd_date || 'ASAP'} / ${meta.eta_date || 'TBC'}`,
+      !isFwd && meta.ves_voy ? `- Vessel / Voyage: ${meta.ves_voy}` : '',
+      !isFwd && meta.empty_pickup_depot ? `- Preferred Empty Pick-up Depot: ${meta.empty_pickup_depot}` : '',
+      !isFwd && meta.cy_dropoff_depot ? `- CY Drop-off: ${meta.cy_dropoff_depot}` : '',
+      isFwd && meta.cfs_warehouse ? `- CFS Warehouse: ${meta.cfs_warehouse}` : '',
+      meta.reefer_temp ? `- Reefer Setting: ${meta.reefer_temp}` : '',
+      meta.booking_note ? `- Remarks: ${meta.booking_note}` : '',
+      '',
+      'Kindly send us the Booking Confirmation (BC) along with CY/CFS, S/I, VGM, and Draft B/L cut-off times.',
+      '',
+      'Best regards,',
+      'XNK & Logistics Department',
+      'GREEN AGRICULTURAL PRODUCTS EXPORT CO., LTD',
+    ].filter((l) => l !== '');
+    return lines.join('\n');
+  }, [meta, isFwd, emailMode, order, prodObj, prop]);
+
+  const handleOpenGmailBooking = () => {
+    const to = (meta.booking_contact_email || '').trim();
+    const cc = emailMode === 'REPLY' && meta.booking_reply_all ? (meta.booking_cc_emails || '').trim() : (meta.booking_cc_emails || '').trim();
+    const gmailUrl = new URL('https://mail.google.com/mail/');
+    gmailUrl.searchParams.set('view', 'cm');
+    gmailUrl.searchParams.set('fs', '1');
+    if (to) gmailUrl.searchParams.set('to', to);
+    if (cc) gmailUrl.searchParams.set('cc', cc);
+    gmailUrl.searchParams.set('su', defaultEmailSubject);
+    gmailUrl.searchParams.set('body', bookingEmailBody);
+    window.open(gmailUrl.toString(), '_blank', 'noopener,noreferrer');
+    onChangeMeta({
+      ...meta,
+      booking_email_sent_at: new Date().toISOString(),
+      booking_channel_locked: isFwd ? 'FWD' : 'CARRIER',
+    });
+  };
+
+  const handleOpenMailtoBooking = () => {
+    const to = (meta.booking_contact_email || '').trim();
+    const cc = (meta.booking_cc_emails || '').trim();
+    const params = new URLSearchParams();
+    if (cc) params.set('cc', cc);
+    params.set('subject', defaultEmailSubject);
+    params.set('body', bookingEmailBody);
+    window.location.href = `mailto:${encodeURIComponent(to)}?${params.toString()}`;
+    onChangeMeta({
+      ...meta,
+      booking_email_sent_at: new Date().toISOString(),
+      booking_channel_locked: isFwd ? 'FWD' : 'CARRIER',
+    });
+  };
+
+  const handleScanGmailInbox = () => {
+    const q = encodeURIComponent(
+      [meta.booking_email_thread_id, meta.fwd_name, order.order_id, deduplicatePortName(order.pod)]
+        .filter(Boolean)
+        .join(' ')
+    );
+    window.open(`https://mail.google.com/mail/u/0/#search/${q}`, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1318,40 +1407,91 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4 text-xs">
-          {/* Booking Source Mode Switch */}
+          {/* 2-Way Cross-Lock Banner */}
+          {lockedChannel && (
+            <div className="rounded-xl bg-[#07281c]/70 border border-[#f4d98a]/70 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 text-[#fff5d6]">
+                <Lock className="w-3.5 h-3.5 text-[#f4d98a] shrink-0" />
+                <span>
+                  Đang khóa chéo kênh đặt chỗ:{' '}
+                  <strong className="text-[#f4d98a]">
+                    {lockedChannel === 'CARRIER' ? 'Hãng tàu trực tiếp (FCL)' : 'Forwarder (FWD / LCL)'}
+                  </strong>{' '}
+                  — kênh còn lại đã được khóa để tránh trùng Booking.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onChangeMeta({ ...meta, booking_channel_locked: '' })}
+                className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Unlock className="w-3 h-3" /> Mở khóa / Đổi kênh
+              </button>
+            </div>
+          )}
+
+          {/* Two Parallel Booking Flows Switch with 2-Way Cross-Locking */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => onChangeMeta({ ...meta, booking_source: 'CARRIER' })}
-              className={`p-3 rounded-xl border-2 text-left transition cursor-pointer ${
-                !isFwd
-                  ? 'bg-[#0f4a33] border-[#f4d98a] text-[#fff5d6]'
-                  : 'bg-[#07281c]/35 border-[#186635] text-[#d2ebe0] hover:bg-[#0f4a33]/60'
+              disabled={isCarrierLockedOut}
+              onClick={() =>
+                onChangeMeta({
+                  ...meta,
+                  booking_source: 'CARRIER',
+                  booking_channel_locked: 'CARRIER',
+                })
+              }
+              className={`p-3 rounded-xl border-2 text-left transition ${
+                isCarrierLockedOut
+                  ? 'opacity-45 cursor-not-allowed bg-[#07281c]/25 border-[#186635]/50 text-[#d2ebe0]'
+                  : !isFwd
+                  ? 'bg-[#0f4a33] border-[#f4d98a] text-[#fff5d6] cursor-pointer'
+                  : 'bg-[#07281c]/35 border-[#186635] text-[#d2ebe0] hover:bg-[#0f4a33]/60 cursor-pointer'
               }`}
             >
-              <div className="font-extrabold flex items-center gap-1.5 text-xs">
-                <Ship className="w-4 h-4 text-[#f4d98a]" />
-                Đặt trực tiếp Hãng tàu (Direct Carrier)
+              <div className="font-extrabold flex items-center justify-between gap-1.5 text-xs">
+                <span className="inline-flex items-center gap-1.5">
+                  <Ship className="w-4 h-4 text-[#f4d98a]" />
+                  Đặt trực tiếp Hãng tàu (FCL)
+                </span>
+                {isCarrierLockedOut && <Lock className="w-3.5 h-3.5 text-[#f4d98a]" />}
               </div>
               <div className="text-[10.5px] opacity-80 mt-0.5">
-                Chọn lịch tàu từ shipping_schedule, bãi cấp rỗng, bãi hạ CY &amp; các mốc Cut-off FCL
+                {isCarrierLockedOut
+                  ? 'Đã khóa vì đang chọn FWD (Bấm Mở khóa ở trên để chuyển).'
+                  : 'Chọn lịch tàu shipping_schedule, bãi cấp rỗng, bãi hạ CY & Cut-off FCL'}
               </div>
             </button>
             <button
               type="button"
-              onClick={() => onChangeMeta({ ...meta, booking_source: 'FWD' })}
-              className={`p-3 rounded-xl border-2 text-left transition cursor-pointer ${
-                isFwd
-                  ? 'bg-[#0f4a33] border-[#f4d98a] text-[#fff5d6]'
-                  : 'bg-[#07281c]/35 border-[#186635] text-[#d2ebe0] hover:bg-[#0f4a33]/60'
+              disabled={isFwdLockedOut}
+              onClick={() =>
+                onChangeMeta({
+                  ...meta,
+                  booking_source: 'FWD',
+                  booking_channel_locked: 'FWD',
+                })
+              }
+              className={`p-3 rounded-xl border-2 text-left transition ${
+                isFwdLockedOut
+                  ? 'opacity-45 cursor-not-allowed bg-[#07281c]/25 border-[#186635]/50 text-[#d2ebe0]'
+                  : isFwd
+                  ? 'bg-[#0f4a33] border-[#f4d98a] text-[#fff5d6] cursor-pointer'
+                  : 'bg-[#07281c]/35 border-[#186635] text-[#d2ebe0] hover:bg-[#0f4a33]/60 cursor-pointer'
               }`}
             >
-              <div className="font-extrabold flex items-center gap-1.5 text-xs">
-                <Building2 className="w-4 h-4 text-[#f4d98a]" />
-                Đặt qua Forwarder (FWD / LCL)
+              <div className="font-extrabold flex items-center justify-between gap-1.5 text-xs">
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="w-4 h-4 text-[#f4d98a]" />
+                  Đặt qua Forwarder (FWD / LCL)
+                </span>
+                {isFwdLockedOut && <Lock className="w-3.5 h-3.5 text-[#f4d98a]" />}
               </div>
               <div className="text-[10.5px] opacity-80 mt-0.5">
-                Nhập tên FWD, số Booking FWD, kho CFS nhận hàng &amp; lịch CFS Cut-off
+                {isFwdLockedOut
+                  ? 'Đã khóa vì đang chọn Hãng tàu trực tiếp (Bấm Mở khóa ở trên để chuyển).'
+                  : 'Nhập tên FWD, số Booking FWD, kho CFS nhận hàng & lịch CFS Cut-off'}
               </div>
             </button>
           </div>
@@ -1376,6 +1516,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                       onChangeMeta({
                         ...meta,
                         booking_source: 'CARRIER',
+                        booking_channel_locked: 'CARRIER',
                         schedule_id: sid,
                         fwd_name: sch.shipping_line || meta.fwd_name,
                         ves_voy: [sch.vessel, sch.voyage].filter(Boolean).join(' / ') || meta.ves_voy,
@@ -1399,7 +1540,13 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                     value={meta.carrier_bk_no || meta.bk_no || ''}
                     placeholder="VD: BK-MAEU-260412"
                     onChange={(e) =>
-                      onChangeMeta({ ...meta, booking_source: 'CARRIER', carrier_bk_no: e.target.value, bk_no: e.target.value })
+                      onChangeMeta({
+                        ...meta,
+                        booking_source: 'CARRIER',
+                        booking_channel_locked: 'CARRIER',
+                        carrier_bk_no: e.target.value,
+                        bk_no: e.target.value,
+                      })
                     }
                     className="agri-input font-mono font-bold"
                   />
@@ -1514,7 +1661,9 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   <input
                     value={meta.fwd_name || ''}
                     placeholder="VD: Kuehne+Nagel / ITL / Gemadept Logistics"
-                    onChange={(e) => onChangeMeta({ ...meta, booking_source: 'FWD', fwd_name: e.target.value })}
+                    onChange={(e) =>
+                      onChangeMeta({ ...meta, booking_source: 'FWD', booking_channel_locked: 'FWD', fwd_name: e.target.value })
+                    }
                     className="agri-input"
                   />
                 </div>
@@ -1524,7 +1673,13 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                     value={meta.fwd_bk_no || meta.bk_no || ''}
                     placeholder="VD: FWD-HCM-2026-0881"
                     onChange={(e) =>
-                      onChangeMeta({ ...meta, booking_source: 'FWD', fwd_bk_no: e.target.value, bk_no: e.target.value })
+                      onChangeMeta({
+                        ...meta,
+                        booking_source: 'FWD',
+                        booking_channel_locked: 'FWD',
+                        fwd_bk_no: e.target.value,
+                        bk_no: e.target.value,
+                      })
                     }
                     className="agri-input font-mono font-bold"
                   />
@@ -1595,6 +1750,138 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Flexible Booking Email / Reply Composer (Works for Both Carrier & FWD) */}
+          <div className="agri-card-inner p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-extrabold text-[#07281c] uppercase text-[11px] flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-[#0f4a33]" />
+                Gửi Email Đặt chỗ ({isFwd ? 'Forwarder' : 'Hãng tàu'}) · Reply luồng báo giá hoặc Soạn mới
+              </div>
+              <div className="inline-flex rounded-lg overflow-hidden border border-[#186635]">
+                <button
+                  type="button"
+                  onClick={() => onChangeMeta({ ...meta, booking_email_mode: 'REPLY' })}
+                  className={`px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                    emailMode === 'REPLY' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
+                  }`}
+                >
+                  Reply luồng Email báo giá
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeMeta({ ...meta, booking_email_mode: 'NEW' })}
+                  className={`px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                    emailMode === 'NEW' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
+                  }`}
+                >
+                  Soạn Email mới (Zalo / ĐT)
+                </button>
+              </div>
+            </div>
+
+            {emailMode === 'REPLY' && (
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-white/75 p-2.5 rounded-lg border border-[#186635]/30">
+                <div className="sm:col-span-6">
+                  <label className="block font-bold mb-1">Mã luồng Gmail / Tiêu đề email báo giá gốc</label>
+                  <input
+                    value={meta.booking_email_thread_id || ''}
+                    placeholder="VD: Thread ID hoặc tiêu đề email báo giá FWD/Hãng tàu..."
+                    onChange={(e) => onChangeMeta({ ...meta, booking_email_thread_id: e.target.value })}
+                    className="agri-input font-mono text-[11px]"
+                  />
+                </div>
+                <div className="sm:col-span-3 flex items-center gap-2 pb-1">
+                  <label className="inline-flex items-center gap-1.5 font-bold text-[#07281c] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(meta.booking_reply_all)}
+                      onChange={(e) => onChangeMeta({ ...meta, booking_reply_all: e.target.checked })}
+                      className="accent-[#0f4a33]"
+                    />
+                    <span>Reply All (CC)</span>
+                  </label>
+                </div>
+                <div className="sm:col-span-3">
+                  <button
+                    type="button"
+                    onClick={handleScanGmailInbox}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer hover:bg-[#07281c]"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Tìm trong Gmail
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-bold mb-1">
+                  Email nhận Booking (To) {emailMode === 'NEW' ? '— nhập thủ công tự do' : ''}
+                </label>
+                <input
+                  type="email"
+                  value={meta.booking_contact_email || ''}
+                  placeholder={isFwd ? 'VD: ops@forwarder.vn' : 'VD: booking.vn@maersk.com'}
+                  onChange={(e) => onChangeMeta({ ...meta, booking_contact_email: e.target.value })}
+                  className="agri-input font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">CC (tùy chọn, cách nhau dấu phẩy)</label>
+                <input
+                  value={meta.booking_cc_emails || ''}
+                  placeholder="VD: sales@greenagri.vn, docs@partner.com"
+                  onChange={(e) => onChangeMeta({ ...meta, booking_cc_emails: e.target.value })}
+                  className="agri-input font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold mb-1">Tiêu đề Email (Subject)</label>
+              <input
+                value={meta.booking_email_subject ?? defaultEmailSubject}
+                onChange={(e) => onChangeMeta({ ...meta, booking_email_subject: e.target.value })}
+                className="agri-input font-semibold"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleOpenGmailBooking}
+                  className="px-3 py-1.5 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-[#07281c]"
+                >
+                  <Send className="w-3 h-3" /> {emailMode === 'REPLY' ? 'Mở Gmail Reply Booking' : 'Mở Gmail gửi Booking'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenMailtoBooking}
+                  className="px-2.5 py-1.5 rounded-lg bg-white text-[#07281c] border border-[#186635] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Mail className="w-3 h-3" /> Mở ứng dụng Mail
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`Subject: ${defaultEmailSubject}\n\n${bookingEmailBody}`);
+                    setCopiedEmail(true);
+                    setTimeout(() => setCopiedEmail(false), 1800);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#d7eee4] text-[#07281c] border border-[#186635]/60 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" /> {copiedEmail ? 'Đã copy ✓' : 'Copy nội dung Email'}
+                </button>
+              </div>
+              {meta.booking_email_sent_at && (
+                <span className="text-[10.5px] font-semibold text-[#0f4a33]">
+                  Đã mở gửi lúc {new Date(meta.booking_email_sent_at).toLocaleString('vi-VN')}
+                </span>
+              )}
+            </div>
+          </div>
 
           <div className="flex justify-end gap-2">
             <button
