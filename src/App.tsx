@@ -214,7 +214,9 @@ export const App: React.FC = () => {
   );
 
   const pendingQuickLogCount = useMemo(() => {
-    return data.inquiries.filter((i) => isQuickCaptureStatus(i.inquiry_status)).length;
+    return data.inquiries.filter(
+      (i) => isQuickCaptureStatus(i.inquiry_status) || isWaitingPricingStatus(i.inquiry_status)
+    ).length;
   }, [data.inquiries]);
 
   const pendingQuotationCount = useMemo(() => {

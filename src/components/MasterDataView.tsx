@@ -1255,19 +1255,17 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       : exp.state === 'EXPIRING'
                       ? 'text-amber-700 font-bold group-hover:text-yellow-300'
                       : 'text-emerald-950 font-semibold group-hover:text-white';
-                  const surchargeItems: string[] = [];
-                  if (s.baf_fee > 0) surchargeItems.push(`BAF: ${fmtUSD(s.baf_fee)}`);
-                  if (s.lss_fee > 0) surchargeItems.push(`LSS: ${fmtUSD(s.lss_fee)}`);
-                  if (s.pss_fee > 0) surchargeItems.push(`PSS: ${fmtUSD(s.pss_fee)}`);
-                  if (s.b_l_fee > 0) surchargeItems.push(`B/L: ${fmtUSD(s.b_l_fee)}`);
-                  if (s.seal_fee > 0) surchargeItems.push(`Seal: ${fmtUSD(s.seal_fee)}/cont`);
+                  const surchargeLine1: string[] = [];
+                  const surchargeLine2: string[] = [];
+                  if (s.baf_fee > 0) surchargeLine1.push(`BAF: ${fmtUSD(s.baf_fee)}`);
+                  if (s.lss_fee > 0) surchargeLine1.push(`LSS: ${fmtUSD(s.lss_fee)}`);
+                  if (s.pss_fee > 0) surchargeLine2.push(`PSS: ${fmtUSD(s.pss_fee)}`);
+                  if (s.b_l_fee > 0) surchargeLine2.push(`B/L: ${fmtUSD(s.b_l_fee)}`);
+                  if (s.seal_fee > 0) surchargeLine2.push(`Seal: ${fmtUSD(s.seal_fee)}/cont`);
                   if (s.b_l_fee <= 0 && s.seal_fee <= 0 && s.bill_seal_fee_shipment > 0) {
-                    surchargeItems.push(`B/L+Seal: ${fmtUSD(s.bill_seal_fee_shipment)}/lô`);
+                    surchargeLine2.push(`B/L+Seal: ${fmtUSD(s.bill_seal_fee_shipment)}/lô`);
                   }
-                  const surchargeRows: string[][] = [];
-                  for (let i = 0; i < surchargeItems.length; i += 2) {
-                    surchargeRows.push(surchargeItems.slice(i, i + 2));
-                  }
+                  const surchargeRows: string[][] = [surchargeLine1, surchargeLine2].filter((r) => r.length > 0);
                   return (
                     <tr key={s.schedule_id} className="group">
                       <td className="py-2.5 text-center font-mono font-bold whitespace-nowrap">{s.schedule_id}</td>

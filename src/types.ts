@@ -259,6 +259,10 @@ export interface OrderLogisticsMeta {
   container_tare_kg?: number;
   etd_date?: string;
   eta_date?: string;
+  schedule_id?: string;
+  empty_pickup_depot?: string;
+  cy_dropoff_depot?: string;
+  booking_note?: string;
 }
 
 export interface ProposalExtraMeta {

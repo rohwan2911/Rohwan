@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { FileCheck2, Send, ArrowRightCircle, Ship, FolderOpen, Edit3, Eye, FileDown, ShieldCheck, AlertTriangle, Clock } from 'lucide-react';
+import { FileCheck2, Send, ArrowRightCircle, Ship, FolderOpen, Edit3, Eye, FileDown, ShieldCheck, AlertTriangle, Clock, Plus, Building2 } from 'lucide-react';
 import type { AppDataState, OrderLogisticsMeta, OrderMaster, ProposalExtraMeta, SysUser, ViewId } from '../types';
 import {
   COMPLETED_ORDER_STATUS,
+  deduplicatePortName,
   fmtNumber,
   fmtUSD,
+  formatDateDDMMYYYY,
   getEffectiveFulfillmentStatus,
   getNextContractMilestone,
   getOrderStage6Number,
@@ -146,22 +148,87 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
     }
   };
 
+  const signedOrders = useMemo(() => {
+    return filteredOrders.filter((ord) => {
+      const meta = orderMetaMap[ord.order_id];
+      const st = String(ord.fulfillment_status || '').toLowerCase();
+      return Boolean(
+        meta?.is_locked ||
+          st.includes('3.') ||
+          st.includes('4.') ||
+          st.includes('5.') ||
+          st.includes('6.') ||
+          st.includes('hoàn tất')
+      );
+    });
+  }, [filteredOrders, orderMetaMap]);
+
+  const [bookingModalOrder, setBookingModalOrder] = useState<OrderMaster | null>(null);
+  const [bookingModalMeta, setBookingModalMeta] = useState<OrderLogisticsMeta>({ order_id: '' });
+
+  const openBookingModal = (ord: OrderMaster) => {
+    const existingMeta = orderMetaMap[ord.order_id] || { order_id: ord.order_id };
+    const prop = data.proposals.find((p) => p.order_id === ord.order_id);
+    const defaultSource: 'CARRIER' | 'FWD' =
+      existingMeta.booking_source === 'FWD' || (!existingMeta.booking_source && String(prop?.container_type || '').toUpperCase().includes('LCL'))
+        ? 'FWD'
+        : 'CARRIER';
+    setBookingModalOrder({ ...ord });
+    setBookingModalMeta({
+      ...existingMeta,
+      order_id: ord.order_id,
+      booking_source: defaultSource,
+      schedule_id: existingMeta.schedule_id || prop?.schedule_id || '',
+      carrier_bk_no: existingMeta.carrier_bk_no || (defaultSource === 'CARRIER' ? existingMeta.bk_no || '' : ''),
+      fwd_bk_no: existingMeta.fwd_bk_no || (defaultSource === 'FWD' ? existingMeta.bk_no || '' : ''),
+    });
+  };
+
   if (activeView === 'xnk-documents') {
+    const bookedCount = signedOrders.filter((ord) => {
+      const m = orderMetaMap[ord.order_id];
+      return Boolean(m?.bk_no || m?.carrier_bk_no || m?.fwd_bk_no);
+    }).length;
+    const unbookedCount = signedOrders.length - bookedCount;
+
     return (
       <div key="xnk-documents" className="space-y-4">
         <div className="agri-table-wrap">
           <div className="px-4 py-3 bg-[#0f4a33] border-b border-[#186635] flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
-              <FolderOpen className="w-4 h-4 text-[#f4d98a]" /> Bộ chứng từ Xuất khẩu · Commercial Invoice · Packing List · C/O · Draft B/L
-            </h3>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
+                <Ship className="w-4 h-4 text-[#f4d98a]" /> Quản lý Tạo Booking &amp; Đặt chỗ Vận tải ({signedOrders.length} HĐ đã ký)
+              </h3>
+              {unbookedCount > 0 && (
+                <span className="keep-badge-color px-2 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold">
+                  {unbookedCount} đơn chờ tạo Booking
+                </span>
+              )}
+              {bookedCount > 0 && (
+                <span className="keep-badge-color px-2 py-0.5 rounded-full bg-[#16977f] text-white text-[11px] font-bold">
+                  {bookedCount} đơn đã có Booking
+                </span>
+              )}
+            </div>
             <div className="w-72">
               <SearchableCombo
                 dark
                 value={quickOrderSelect}
-                onChange={handleQuickJumpOrder}
-                options={contractOrderSelectOptions}
+                onChange={(oid) => {
+                  setQuickOrderSelect(oid);
+                  const found = signedOrders.find((o) => o.order_id === oid);
+                  if (found) openBookingModal(found);
+                }}
+                options={signedOrders.map((o) => {
+                  const cus = data.consignees.find((c) => c.consignee_id === o.consignee_id);
+                  return {
+                    value: o.order_id,
+                    label: `${o.order_id} · ${o.contract_no}`,
+                    subLabel: `${cus?.consignee_name || o.consignee_id} · ${deduplicatePortName(o.pod)}`,
+                  };
+                })}
                 allowCustom={false}
-                placeholder="Chọn nhanh Order ID / Hợp đồng..."
+                placeholder="Chọn nhanh Hợp đồng đã ký..."
               />
             </div>
           </div>
@@ -170,85 +237,173 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
               <thead>
                 <tr>
                   <th className="text-center">Hợp đồng / Đơn</th>
-                  <th className="text-left">Khách hàng</th>
-                  <th className="text-left">Tuyến &amp; Tàu / Booking</th>
-                  <th className="text-left">Mốc 6 Cut-off đã nhập</th>
-                  <th className="text-center">C/O Form</th>
-                  <th className="text-center">Xuất Chứng từ Chuẩn Quốc Tế</th>
+                  <th className="text-left">Khách hàng · ĐK / Thanh toán</th>
+                  <th className="text-left">Hàng hóa · KL · Kế hoạch Cont</th>
+                  <th className="text-left">Tuyến &amp; Chi tiết Booking</th>
+                  <th className="text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredOrders.map((ord) => {
+                {signedOrders.map((ord) => {
                   const cus = data.consignees.find((c) => c.consignee_id === ord.consignee_id);
+                  const prop = data.proposals.find((p) => p.order_id === ord.order_id);
                   const meta = orderMetaMap[ord.order_id];
                   const isHighlighted = highlightedOrderId === ord.order_id;
-                  const mandatoryCutoffs: Array<{ label: string; iso?: string }> = [
+                  const paymentGateOk = isPaymentGateCleared(ord, meta);
+                  const isLc = isLcPaymentOrder(ord, meta);
+                  const bkNo = meta?.bk_no || meta?.carrier_bk_no || meta?.fwd_bk_no || '';
+                  const hasBooking = Boolean(bkNo);
+                  const isFwd = meta?.booking_source === 'FWD';
+                  const cutoffs: Array<{ label: string; iso?: string }> = [
+                    { label: 'CY', iso: meta?.cy_cutoff },
+                    { label: 'CFS', iso: meta?.cfs_cutoff },
                     { label: 'S/I', iso: meta?.si_cutoff },
                     { label: 'VGM', iso: meta?.vgm_cutoff },
                     { label: 'Draft B/L', iso: meta?.draft_bl_cutoff },
-                    { label: 'CY/HQ', iso: meta?.cy_cutoff || meta?.customs_cutoff },
+                    { label: 'HQ', iso: meta?.customs_cutoff },
                   ].filter((c) => Boolean(c.iso));
-                  const incUp = String(ord.applied_incoterm || '').toUpperCase();
-                  const freightStatus = ['EXW', 'FCA', 'FAS', 'FOB'].includes(incUp)
-                    ? 'FREIGHT COLLECT'
-                    : 'FREIGHT PREPAID';
+                  const prodObj = data.products.find((p) => p.sku_code === ord.sku_code);
                   return (
                     <tr key={ord.order_id} className={isHighlighted ? '!bg-[#f4d98a]/40 ring-2 ring-inset ring-[#186635]' : ''}>
                       <td className="text-center">
-                        <div className="font-mono font-bold">{ord.contract_no}</div>
-                        <button type="button" onClick={() => onOpenTimeline(ord.order_id)} className="font-mono text-[11px] hover:underline cursor-pointer">
+                        <div className="font-mono font-bold whitespace-nowrap">{ord.contract_no}</div>
+                        <button type="button" onClick={() => onOpenTimeline(ord.order_id)} className="font-mono text-[11px] hover:underline cursor-pointer whitespace-nowrap">
                           {ord.order_id}
                         </button>
+                        <div className="mt-1">
+                          <span className="keep-badge-color inline-block px-1.5 py-0.5 rounded bg-[#0f4a33] text-[#fff5d6] text-[10px] font-bold">
+                            Đã ký{meta?.signed_date ? ` (${meta.signed_date})` : ''}
+                          </span>
+                        </div>
                       </td>
                       <td className="text-left">
                         <div className="font-bold">{cus?.consignee_name || ord.consignee_id}</div>
-                        <div className="text-[11px] opacity-80">
-                          {ord.applied_incoterm} · {fmtUSD(ord.contract_value)} ·{' '}
-                          <span className="font-mono font-bold text-[#0f4a33]">{freightStatus}</span>
+                        <div className="text-[11px] opacity-85 flex flex-wrap items-center gap-1 mt-0.5">
+                          <span className="font-mono font-bold">{ord.applied_incoterm}</span>
+                          <span>·</span>
+                          <span className="font-mono font-bold whitespace-nowrap">{fmtUSD(ord.contract_value)}</span>
+                          <span>·</span>
+                          <span>{ord.payment_terms || '-'}</span>
+                        </div>
+                        <div className="mt-1">
+                          <span
+                            className={`keep-badge-color inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              paymentGateOk ? 'bg-[#16977f] text-white' : 'bg-[#b45309] text-white'
+                            }`}
+                          >
+                            {paymentGateOk ? (
+                              <>
+                                <ShieldCheck className="w-3 h-3" />
+                                {isLc
+                                  ? `L/C đã duyệt${meta?.deposit_lc_ref ? ` (${meta.deposit_lc_ref})` : ''}`
+                                  : `Đã nhận cọc T/T${meta?.deposit_amount_usd ? ` · ${fmtUSD(meta.deposit_amount_usd)}` : ''}`}
+                              </>
+                            ) : (
+                              <>
+                                <AlertTriangle className="w-3 h-3" />
+                                {isLc ? 'Chờ xác nhận L/C' : 'Chờ xác nhận cọc T/T'}
+                              </>
+                            )}
+                          </span>
                         </div>
                       </td>
                       <td className="text-left text-xs">
-                        <div>{ord.pol} → {ord.pod}</div>
-                        <div className="font-mono text-[11px]">
-                          BK: {meta?.bk_no || '-'} · {meta?.ves_voy || '-'}
-                          {meta?.reefer_temp ? ` · ${meta.reefer_temp}` : ''}
+                        <div className="font-bold">{prodObj?.product_name_vie || ord.sku_code}</div>
+                        <div className="font-mono text-[11px] whitespace-nowrap mt-0.5">
+                          <span className="font-bold">{fmtNumber(ord.nw_confirmed_kgs)} KG</span>
+                          {' · '}
+                          <span className="keep-badge-color inline-block px-1.5 py-0.2 rounded bg-[#d7eee4] text-[#07281c] font-bold text-[10.5px]">
+                            {prop?.container_type || meta?.cargo_mode || 'FCL'}
+                          </span>
                         </div>
-                      </td>
-                      <td className="text-left text-[11px]">
-                        {mandatoryCutoffs.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {mandatoryCutoffs.map((c) => {
-                              const cd = formatCutoffCountdown(c.iso);
-                              return (
-                                <span
-                                  key={c.label}
-                                  title={`${c.label}: ${c.iso}`}
-                                  className={`keep-badge-color inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
-                                    cd?.tone === 'overdue'
-                                      ? 'bg-[#8c3b3b] text-white'
-                                      : cd?.tone === 'warn'
-                                      ? 'bg-[#b45309] text-white'
-                                      : 'bg-[#0f4a33] text-[#fff5d6]'
-                                  }`}
-                                >
-                                  <Clock className="w-2.5 h-2.5" />
-                                  {c.label}: {cd?.text || c.iso}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <span className="opacity-65 italic">Chưa nhập 4 mốc Cut-off</span>
+                        {meta?.cont_seal_list && (
+                          <div className="font-mono text-[10.5px] opacity-80 mt-0.5">Cont/Seal: {meta.cont_seal_list}</div>
                         )}
                       </td>
-                      <td className="text-center font-mono font-bold">{ord.co_form || suggestCoFormCode(ord.pod, cus?.country)}</td>
-                      <td className="text-center space-y-1">
+                      <td className="text-left text-xs space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold">
+                            {deduplicatePortName(ord.pol)} → {deduplicatePortName(ord.pod)}
+                          </span>
+                          <span
+                            className={`keep-badge-color px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                              hasBooking ? 'bg-[#16977f] text-white' : 'bg-[#f4d98a] text-[#07281c]'
+                            }`}
+                          >
+                            {hasBooking ? (isFwd ? 'Booking FWD' : 'Booking Hãng tàu') : 'Chưa tạo Booking'}
+                          </span>
+                        </div>
+                        {hasBooking ? (
+                          <div className="text-[11px] space-y-0.5">
+                            <div className="font-mono">
+                              <strong>BK: {bkNo}</strong>
+                              {meta?.fwd_name ? ` · ${meta.fwd_name}` : ''}
+                              {meta?.ves_voy ? ` · ${meta.ves_voy}` : ''}
+                            </div>
+                            <div className="font-mono text-[10.5px] opacity-85">
+                              {meta?.etd_date ? `ETD: ${formatDateDDMMYYYY(meta.etd_date)}` : ''}
+                              {meta?.eta_date ? ` · ETA: ${formatDateDDMMYYYY(meta.eta_date)}` : ''}
+                              {!isFwd && meta?.empty_pickup_depot ? ` · Cấp rỗng: ${meta.empty_pickup_depot}` : ''}
+                              {!isFwd && meta?.cy_dropoff_depot ? ` · Hạ CY: ${meta.cy_dropoff_depot}` : ''}
+                              {isFwd && meta?.cfs_warehouse ? ` · Kho CFS: ${meta.cfs_warehouse}` : ''}
+                            </div>
+                            {cutoffs.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {cutoffs.map((c) => {
+                                  const cd = formatCutoffCountdown(c.iso);
+                                  return (
+                                    <span
+                                      key={c.label}
+                                      title={`${c.label}: ${c.iso}`}
+                                      className={`keep-badge-color inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
+                                        cd?.tone === 'overdue'
+                                          ? 'bg-[#8c3b3b] text-white'
+                                          : cd?.tone === 'warn'
+                                          ? 'bg-[#b45309] text-white'
+                                          : 'bg-[#0f4a33] text-[#fff5d6]'
+                                      }`}
+                                    >
+                                      <Clock className="w-2.5 h-2.5" />
+                                      {c.label}: {cd?.text || c.iso}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] opacity-70 italic">
+                            Bấm "+ Tạo Booking" để chọn lịch tàu trực tiếp hoặc nhập Booking từ FWD.
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-center space-y-1.5">
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => openBookingModal(ord)}
+                            className={`keep-btn-style px-3 py-1.5 rounded text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                              hasBooking
+                                ? 'bg-[#0f4a33] text-[#fff5d6] border border-[#f4d98a]/50'
+                                : 'bg-[#f4d98a] text-[#07281c]'
+                            }`}
+                          >
+                            {hasBooking ? (
+                              <>
+                                <Edit3 className="w-3 h-3" /> Sửa Booking
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5" /> Tạo Booking
+                              </>
+                            )}
+                          </button>
+                        </div>
                         <div className="inline-flex flex-wrap justify-center gap-1">
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'INVOICE', orderId: ord.order_id })} className="keep-btn-style px-2 py-1 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold cursor-pointer">Invoice</button>
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'PACKING_LIST', orderId: ord.order_id })} className="keep-btn-style px-2 py-1 rounded bg-[#16977f] text-white text-[11px] font-bold cursor-pointer">Packing List</button>
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'CO', orderId: ord.order_id })} className="keep-btn-style px-2 py-1 rounded bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold cursor-pointer">C/O</button>
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'BL', orderId: ord.order_id })} className="keep-btn-style px-2 py-1 rounded bg-[#07281c] text-[#fff5d6] text-[11px] font-bold cursor-pointer">Draft B/L</button>
-                          <button type="button" onClick={() => openEditContractModal(ord)} className="keep-btn-style px-2 py-1 rounded bg-[#d7eee4] text-[#07281c] border border-[#186635] text-[11px] font-bold cursor-pointer">Sửa Cut-off</button>
+                          <button type="button" onClick={() => onOpenPreview({ kind: 'INVOICE', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#0f4a33]/90 text-[#fff5d6] text-[10px] font-bold cursor-pointer">Invoice</button>
+                          <button type="button" onClick={() => onOpenPreview({ kind: 'PACKING_LIST', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#16977f] text-white text-[10px] font-bold cursor-pointer">PL</button>
+                          <button type="button" onClick={() => onOpenPreview({ kind: 'CO', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] border border-[#186635] text-[10px] font-bold cursor-pointer">C/O</button>
+                          <button type="button" onClick={() => onOpenPreview({ kind: 'BL', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#07281c] text-[#fff5d6] text-[10px] font-bold cursor-pointer">Draft B/L</button>
                         </div>
                         {(isStoredDocumentPath(meta?.invoice_link) ||
                           isStoredDocumentPath(meta?.packing_list_link) ||
@@ -257,22 +412,22 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                           <div className="flex justify-center flex-wrap gap-1">
                             {meta?.invoice_link && (
                               <button type="button" onClick={() => openDocumentWithSignedUrl(meta.invoice_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> CI.docx
+                                <FileDown className="w-2.5 h-2.5" /> CI
                               </button>
                             )}
                             {meta?.packing_list_link && (
                               <button type="button" onClick={() => openDocumentWithSignedUrl(meta.packing_list_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> PL.docx
+                                <FileDown className="w-2.5 h-2.5" /> PL
                               </button>
                             )}
                             {meta?.co_link && (
                               <button type="button" onClick={() => openDocumentWithSignedUrl(meta.co_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> CO.docx
+                                <FileDown className="w-2.5 h-2.5" /> CO
                               </button>
                             )}
                             {meta?.bl_link && (
                               <button type="button" onClick={() => openDocumentWithSignedUrl(meta.bl_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> BL.docx
+                                <FileDown className="w-2.5 h-2.5" /> BL
                               </button>
                             )}
                           </div>
@@ -281,30 +436,49 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                     </tr>
                   );
                 })}
-                {filteredOrders.length === 0 && (
-                  <tr><td colSpan={6} className="text-center py-8 opacity-75">Chưa có hợp đồng để xuất chứng từ.</td></tr>
+                {signedOrders.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-center py-8 opacity-75">
+                      Chưa có Hợp đồng đã ký nào để tạo Booking. (Chỉ hiển thị đơn sau khi Khách hàng đã ký Hợp đồng.)
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
           </div>
         </div>
 
-        {/* Shared Modal for Cut-offs & Booking */}
-        {editOrder && (
-          <ContractBookingModal
+        {/* Dedicated Booking Creation / Edit Modal (Direct Carrier or FWD) */}
+        {bookingModalOrder && (
+          <BookingSetupModal
             data={data}
-            order={editOrder}
-            meta={editMeta}
-            isLocked={Boolean(orderMetaMap[editOrder.order_id]?.is_locked)}
+            order={bookingModalOrder}
+            meta={bookingModalMeta}
             saving={saving}
-            onChangeOrder={setEditOrder}
-            onChangeMeta={setEditMeta}
-            onClose={() => setEditOrder(null)}
+            onChangeOrder={setBookingModalOrder}
+            onChangeMeta={setBookingModalMeta}
+            onClose={() => setBookingModalOrder(null)}
             onSave={async () => {
+              const isFwdMode = bookingModalMeta.booking_source === 'FWD';
+              const resolvedBkNo = isFwdMode
+                ? (bookingModalMeta.fwd_bk_no || bookingModalMeta.bk_no || '').trim()
+                : (bookingModalMeta.carrier_bk_no || bookingModalMeta.bk_no || '').trim();
+              if (!resolvedBkNo) {
+                onToast('warning', 'Vui lòng nhập Số Booking (Booking No.) trước khi lưu.');
+                return;
+              }
               setSaving(true);
               try {
-                await onUpdateContractAndMeta(editOrder, editMeta);
-                setEditOrder(null);
+                const normalizedMeta: OrderLogisticsMeta = {
+                  ...bookingModalMeta,
+                  order_id: bookingModalOrder.order_id,
+                  bk_no: resolvedBkNo,
+                  carrier_bk_no: isFwdMode ? bookingModalMeta.carrier_bk_no : resolvedBkNo,
+                  fwd_bk_no: isFwdMode ? resolvedBkNo : bookingModalMeta.fwd_bk_no,
+                };
+                await onUpdateContractAndMeta(bookingModalOrder, normalizedMeta);
+                setBookingModalOrder(null);
+                onToast('success', `Đã lưu Booking ${resolvedBkNo} cho hợp đồng ${bookingModalOrder.contract_no}.`);
               } finally {
                 setSaving(false);
               }
@@ -1066,6 +1240,372 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-[#07281c] text-white font-bold cursor-pointer">Hủy</button>
             <button type="button" disabled={saving} onClick={onSave} className="agri-btn-gold px-5">
               {saving ? 'Loading...' : 'Lưu Cập nhật Hợp đồng & Cut-off'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface BookingSetupModalProps {
+  data: AppDataState;
+  order: OrderMaster;
+  meta: OrderLogisticsMeta;
+  saving: boolean;
+  onChangeOrder: (o: OrderMaster) => void;
+  onChangeMeta: (m: OrderLogisticsMeta) => void;
+  onClose: () => void;
+  onSave: () => Promise<void>;
+}
+
+const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
+  data,
+  order,
+  meta,
+  saving,
+  onChangeOrder,
+  onChangeMeta,
+  onClose,
+  onSave,
+}) => {
+  const cus = useMemo(
+    () => data.consignees.find((c) => c.consignee_id === order.consignee_id),
+    [data.consignees, order.consignee_id]
+  );
+  const prop = useMemo(
+    () => data.proposals.find((p) => p.order_id === order.order_id),
+    [data.proposals, order.order_id]
+  );
+
+  const isFwd = meta.booking_source === 'FWD';
+
+  const scheduleOptions = useMemo(() => {
+    const countryLow = (cus?.country || '').trim().toLowerCase();
+    const sorted = data.schedules.slice().sort((a, b) => {
+      const aMatch = countryLow && a.country.trim().toLowerCase() === countryLow ? 0 : 1;
+      const bMatch = countryLow && b.country.trim().toLowerCase() === countryLow ? 0 : 1;
+      return aMatch - bMatch;
+    });
+    return sorted.map((s) => ({
+      value: s.schedule_id,
+      label: `${s.schedule_id} · ${s.shipping_line} (${deduplicatePortName(s.pol)} → ${deduplicatePortName(s.pod)})`,
+      subLabel: `${s.country} · ${s.vessel || '-'} ${s.voyage || ''} · ETD ${s.etd || '-'}`,
+    }));
+  }, [data.schedules, cus?.country]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto text-[#f4f8f5] shadow-2xl">
+        <div className="px-5 py-3.5 bg-[#0f4a33] border-b border-[#186635] flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
+              <Ship className="w-4 h-4 text-[#f4d98a]" />
+              {meta.bk_no ? 'Cập nhật Booking Vận tải' : 'Tạo Booking Vận tải Mới'} · {order.contract_no}
+            </h3>
+            <p className="text-[11px] text-[#d2ebe0] mt-0.5">
+              {order.order_id} · {cus?.consignee_name || order.consignee_id} · {order.applied_incoterm} ·{' '}
+              {fmtNumber(order.nw_confirmed_kgs)} KG ({prop?.container_type || meta.cargo_mode || 'FCL'})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-2.5 py-1 rounded bg-[#8c3b3b] text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            Đóng
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 text-xs">
+          {/* Booking Source Mode Switch */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onChangeMeta({ ...meta, booking_source: 'CARRIER' })}
+              className={`p-3 rounded-xl border-2 text-left transition cursor-pointer ${
+                !isFwd
+                  ? 'bg-[#0f4a33] border-[#f4d98a] text-[#fff5d6]'
+                  : 'bg-[#07281c]/35 border-[#186635] text-[#d2ebe0] hover:bg-[#0f4a33]/60'
+              }`}
+            >
+              <div className="font-extrabold flex items-center gap-1.5 text-xs">
+                <Ship className="w-4 h-4 text-[#f4d98a]" />
+                Đặt trực tiếp Hãng tàu (Direct Carrier)
+              </div>
+              <div className="text-[10.5px] opacity-80 mt-0.5">
+                Chọn lịch tàu từ shipping_schedule, bãi cấp rỗng, bãi hạ CY &amp; các mốc Cut-off FCL
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeMeta({ ...meta, booking_source: 'FWD' })}
+              className={`p-3 rounded-xl border-2 text-left transition cursor-pointer ${
+                isFwd
+                  ? 'bg-[#0f4a33] border-[#f4d98a] text-[#fff5d6]'
+                  : 'bg-[#07281c]/35 border-[#186635] text-[#d2ebe0] hover:bg-[#0f4a33]/60'
+              }`}
+            >
+              <div className="font-extrabold flex items-center gap-1.5 text-xs">
+                <Building2 className="w-4 h-4 text-[#f4d98a]" />
+                Đặt qua Forwarder (FWD / LCL)
+              </div>
+              <div className="text-[10.5px] opacity-80 mt-0.5">
+                Nhập tên FWD, số Booking FWD, kho CFS nhận hàng &amp; lịch CFS Cut-off
+              </div>
+            </button>
+          </div>
+
+          {!isFwd ? (
+            <div className="agri-card-inner p-4 space-y-3">
+              <div className="font-extrabold text-[#07281c] uppercase text-[11px]">
+                Thông tin Booking Trực tiếp Hãng tàu
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Chọn Lịch tàu (shipping_schedule)</label>
+                <SearchableCombo
+                  value={meta.schedule_id || ''}
+                  onChange={(sid) => {
+                    const sch = data.schedules.find((s) => s.schedule_id === sid);
+                    if (sch) {
+                      onChangeOrder({
+                        ...order,
+                        pol: sch.pol || order.pol,
+                        pod: sch.pod || order.pod,
+                      });
+                      onChangeMeta({
+                        ...meta,
+                        booking_source: 'CARRIER',
+                        schedule_id: sid,
+                        fwd_name: sch.shipping_line || meta.fwd_name,
+                        ves_voy: [sch.vessel, sch.voyage].filter(Boolean).join(' / ') || meta.ves_voy,
+                        etd_date: sch.etd || meta.etd_date,
+                        eta_date: sch.eta || meta.eta_date,
+                      });
+                    } else {
+                      onChangeMeta({ ...meta, schedule_id: sid });
+                    }
+                  }}
+                  options={scheduleOptions}
+                  allowCustom={false}
+                  placeholder="Chọn lịch tàu để tự điền Hãng tàu, Tàu/Chuyến, ETD/ETA..."
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Số Booking Hãng tàu *</label>
+                  <input
+                    value={meta.carrier_bk_no || meta.bk_no || ''}
+                    placeholder="VD: BK-MAEU-260412"
+                    onChange={(e) =>
+                      onChangeMeta({ ...meta, booking_source: 'CARRIER', carrier_bk_no: e.target.value, bk_no: e.target.value })
+                    }
+                    className="agri-input font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Hãng tàu (Carrier)</label>
+                  <input
+                    value={meta.fwd_name || ''}
+                    placeholder="VD: MAERSK / ONE / CMA CGM"
+                    onChange={(e) => onChangeMeta({ ...meta, fwd_name: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Tên Tàu / Chuyến (Ves / Voy)</label>
+                  <input
+                    value={meta.ves_voy || ''}
+                    placeholder="VD: MAERSK JAKARTA / 614N"
+                    onChange={(e) => onChangeMeta({ ...meta, ves_voy: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Bãi cấp Cont rỗng (Empty Pick-up Depot)</label>
+                  <input
+                    value={meta.empty_pickup_depot || ''}
+                    placeholder="VD: Depot Tân Cảng Mỹ Thủy / Suối Tiên"
+                    onChange={(e) => onChangeMeta({ ...meta, empty_pickup_depot: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Bãi hạ Cont hàng (CY Drop-off)</label>
+                  <input
+                    value={meta.cy_dropoff_depot || ''}
+                    placeholder="VD: Cảng Cát Lái (HCMC) / Cái Mép"
+                    onChange={(e) => onChangeMeta({ ...meta, cy_dropoff_depot: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Số Container / Seal</label>
+                  <input
+                    value={meta.cont_seal_list || ''}
+                    placeholder="VD: MSKU1234567 / SL88991"
+                    onChange={(e) => onChangeMeta({ ...meta, cont_seal_list: e.target.value })}
+                    className="agri-input font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">ETD (Ngày tàu chạy)</label>
+                  <input
+                    type="date"
+                    value={meta.etd_date || ''}
+                    onChange={(e) => onChangeMeta({ ...meta, etd_date: e.target.value })}
+                    className="agri-input font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">ETA (Ngày tàu đến)</label>
+                  <input
+                    type="date"
+                    value={meta.eta_date || ''}
+                    onChange={(e) => onChangeMeta({ ...meta, eta_date: e.target.value })}
+                    className="agri-input font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Nhiệt độ Reefer (nếu hàng lạnh)</label>
+                  <input
+                    value={meta.reefer_temp || ''}
+                    placeholder="VD: -18°C / +12°C, Vent 25%"
+                    onChange={(e) => onChangeMeta({ ...meta, reefer_temp: e.target.value })}
+                    className="agri-input font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#186635]/20">
+                <div className="font-extrabold text-[#07281c] uppercase text-[10.5px] mb-2">
+                  Các mốc Cut-off Hãng tàu (FCL)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    ['CY Cut-off (Hạ bãi)', 'cy_cutoff'],
+                    ['S/I Cut-off', 'si_cutoff'],
+                    ['VGM Cut-off', 'vgm_cutoff'],
+                    ['Customs / Vào sổ tàu', 'customs_cutoff'],
+                    ['Draft B/L Cut-off', 'draft_bl_cutoff'],
+                  ].map(([label, key]) => (
+                    <div key={key}>
+                      <label className="block font-bold mb-1">{label}</label>
+                      <input
+                        type="datetime-local"
+                        value={(meta as any)[key] || ''}
+                        onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
+                        className="agri-input font-mono text-xs"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="agri-card-inner p-4 space-y-3">
+              <div className="font-extrabold text-[#07281c] uppercase text-[11px]">
+                Thông tin Booking qua Forwarder (FWD)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Tên Forwarder (FWD Name) *</label>
+                  <input
+                    value={meta.fwd_name || ''}
+                    placeholder="VD: Kuehne+Nagel / ITL / Gemadept Logistics"
+                    onChange={(e) => onChangeMeta({ ...meta, booking_source: 'FWD', fwd_name: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Số Booking FWD (Booking No.) *</label>
+                  <input
+                    value={meta.fwd_bk_no || meta.bk_no || ''}
+                    placeholder="VD: FWD-HCM-2026-0881"
+                    onChange={(e) =>
+                      onChangeMeta({ ...meta, booking_source: 'FWD', fwd_bk_no: e.target.value, bk_no: e.target.value })
+                    }
+                    className="agri-input font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Kho CFS nhận hàng (CFS Warehouse)</label>
+                  <input
+                    value={meta.cfs_warehouse || ''}
+                    placeholder="VD: Kho CFS số 3 - Cảng Cát Lái"
+                    onChange={(e) => onChangeMeta({ ...meta, cfs_warehouse: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Đại lý tại cảng đến (POD Agent)</label>
+                  <input
+                    value={meta.pod_agent || ''}
+                    placeholder="VD: Japan Freight Agency Co., Ltd"
+                    onChange={(e) => onChangeMeta({ ...meta, pod_agent: e.target.value })}
+                    className="agri-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">CFS Cut-off (Đóng hàng lẻ)</label>
+                  <input
+                    type="datetime-local"
+                    value={meta.cfs_cutoff || ''}
+                    onChange={(e) => onChangeMeta({ ...meta, cfs_cutoff: e.target.value })}
+                    className="agri-input font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">S/I Cut-off</label>
+                  <input
+                    type="datetime-local"
+                    value={meta.si_cutoff || ''}
+                    onChange={(e) => onChangeMeta({ ...meta, si_cutoff: e.target.value })}
+                    className="agri-input font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">ETD dự kiến</label>
+                  <input
+                    type="date"
+                    value={meta.etd_date || ''}
+                    onChange={(e) => onChangeMeta({ ...meta, etd_date: e.target.value })}
+                    className="agri-input font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">ETA dự kiến</label>
+                  <input
+                    type="date"
+                    value={meta.eta_date || ''}
+                    onChange={(e) => onChangeMeta({ ...meta, eta_date: e.target.value })}
+                    className="agri-input font-mono"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Ghi chú giao nhận / FWD</label>
+                <input
+                  value={meta.booking_note || ''}
+                  placeholder="VD: Giao hàng vào cổng B, liên hệ anh Hùng kho CFS..."
+                  onChange={(e) => onChangeMeta({ ...meta, booking_note: e.target.value })}
+                  className="agri-input"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg bg-[#07281c] text-white font-bold cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button type="button" disabled={saving} onClick={onSave} className="agri-btn-gold px-5">
+              {saving ? 'Đang lưu...' : 'Lưu Booking Vận tải'}
             </button>
           </div>
         </div>

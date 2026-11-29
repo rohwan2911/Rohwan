@@ -95,6 +95,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [countryFilter, setCountryFilter] = useState('');
   const [podFilter, setPodFilter] = useState('');
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
+  const [selectedScheduleRowKey, setSelectedScheduleRowKey] = useState('');
 
   // Incoterms 2020 selection
   const [proposedIncoterms, setProposedIncoterms] = useState<string[]>(['CIF']);
@@ -1058,20 +1059,20 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             className="agri-table-scroll"
             style={{ maxHeight: '280px', overflowY: 'auto' }}
           >
-            <table className="agri-table">
+            <table className="agri-table w-full" style={{ tableLayout: 'auto' }}>
               <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="text-center">Chọn</th>
-                  <th className="text-center">Mã lịch</th>
-                  <th className="text-left">Hãng tàu</th>
-                  <th className="text-left">Tuyến (POL → POD)</th>
-                  <th className="text-center">ETD / ETA</th>
-                  <th className="text-center">Loại Cont</th>
-                  <th className="text-center">
+                  <th className="text-center w-10 px-1.5">Chọn</th>
+                  <th className="text-center w-20 px-1.5">Mã lịch</th>
+                  <th className="text-left w-32 px-2">Hãng tàu</th>
+                  <th className="text-left w-36 px-2">Tuyến</th>
+                  <th className="text-center w-28 px-1.5">ETD / ETA</th>
+                  <th className="text-center w-24 px-2">Loại Cont</th>
+                  <th className="text-center w-28 px-2">
                     Cước biển
                     <span className="th-unit">(USD)</span>
                   </th>
-                  <th className="text-center">
+                  <th className="text-center min-w-[270px] px-2.5">
                     Phụ phí tàu
                     <span className="th-unit">(USD)</span>
                   </th>
@@ -1080,7 +1081,6 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               <tbody>
                 {scheduleEvaluations.evals.map((ev) => {
                   const sid = ev.s.schedule_id;
-                  const active = selectedScheduleId === sid;
                   const sch = ev.s;
                   const perContFuel = toNum(sch.baf_fee) + toNum(sch.lss_fee) + toNum(sch.pss_fee);
                   const hasBillSealCombined = toNum(sch.bill_seal_fee_shipment) > 0 && toNum(sch.b_l_fee) <= 0 && toNum(sch.seal_fee) <= 0;
@@ -1160,54 +1160,76 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   }
 
                   return itemRows.map((line, lineIdx) => {
+                    const rowKey = `${sid}::${line.code}::${lineIdx}`;
                     const totalLineSurcharge = Math.round((line.perContSurcharge + line.shipmentFee) * 100) / 100;
+                    const isSelectedRow =
+                      selectedScheduleId === sid &&
+                      (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : lineIdx === 0);
+
+                    const surchargeParts: string[] = [];
+                    if (!line.isLcl) {
+                      if (line.thcEach > 0) surchargeParts.push(`THC ${fmtUSD(line.thcEach * line.qty)}`);
+                      if (sealPerCont > 0) surchargeParts.push(`Seal ${fmtUSD(sealPerCont * line.qty)}`);
+                      if (perContFuel > 0) surchargeParts.push(`BAF/LSS/PSS ${fmtUSD(perContFuel * line.qty)}`);
+                      if (line.shipmentFee > 0) surchargeParts.push(`B/L ${fmtUSD(line.shipmentFee)}/lô`);
+                    }
+
                     return (
                       <tr
-                        key={`${sid}-${line.code}-${lineIdx}`}
-                        onClick={() => setSelectedScheduleId(active ? '' : sid)}
-                        className={`cursor-pointer ${active ? '!bg-[#2d583f] !text-white' : ''}`}
+                        key={rowKey}
+                        onClick={() => {
+                          if (isSelectedRow) {
+                            setSelectedScheduleId('');
+                            setSelectedScheduleRowKey('');
+                          } else {
+                            setSelectedScheduleId(sid);
+                            setSelectedScheduleRowKey(rowKey);
+                          }
+                        }}
+                        className={`cursor-pointer ${isSelectedRow ? '!bg-[#2d583f] !text-white' : ''} ${
+                          lineIdx > 0 ? 'border-t border-dashed border-[#186635]/30' : ''
+                        }`}
                       >
-                        {lineIdx === 0 && (
-                          <>
-                            <td rowSpan={itemRows.length} className="text-center align-middle">
-                              <input type="radio" checked={active} readOnly className="accent-[#0f4a33]" />
-                            </td>
-                            <td rowSpan={itemRows.length} className="text-center font-mono font-bold whitespace-nowrap align-middle">
-                              {sid}
-                            </td>
-                            <td rowSpan={itemRows.length} className="text-left align-middle">
-                              <div className="font-bold">{sch.shipping_line}</div>
-                              <div className="flex flex-wrap gap-1 mt-0.5">
-                                {ev.isTooTight && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px]">Sát ngày (&lt;{ev.leadDays}d)</span>}
-                                {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10px] font-bold">★ Tối ưu</span>}
-                                {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#0f4a33] text-white text-[10px]">Cước thấp nhất</span>}
-                                {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#16977f] text-white text-[10px]">Nhanh nhất ({ev.transitDays}d)</span>}
-                                {ev.hasMissing && <span className="keep-badge-color px-1.5 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px]">Thiếu giá: {ev.res.missing.join(', ')}</span>}
-                              </div>
-                            </td>
-                            <td rowSpan={itemRows.length} className="text-left align-middle">
-                              {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
-                            </td>
-                            <td rowSpan={itemRows.length} className="text-center font-mono text-xs whitespace-nowrap align-middle">
-                              <div>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
-                              <div>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
-                            </td>
-                          </>
-                        )}
-                        <td className="text-center font-mono font-bold whitespace-nowrap text-xs">
+                        <td className="text-center px-1.5">
+                          <input type="radio" checked={isSelectedRow} readOnly className="accent-[#0f4a33]" />
+                        </td>
+                        <td className="text-center font-mono text-[11px] font-bold whitespace-nowrap px-1.5">
+                          {lineIdx === 0 ? sid : <span className="opacity-55">{sid}</span>}
+                        </td>
+                        <td className="text-left px-2 max-w-[135px]">
+                          <div className={`text-xs truncate ${lineIdx === 0 ? 'font-bold' : 'opacity-70'}`}>
+                            {sch.shipping_line}
+                          </div>
+                          {lineIdx === 0 && (
+                            <div className="flex flex-wrap gap-0.5 mt-0.5">
+                              {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
+                              {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9.5px] font-bold">★ Tối ưu</span>}
+                              {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#0f4a33] text-white text-[9.5px]">Thấp nhất</span>}
+                              {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
+                              {ev.hasMissing && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Thiếu: {ev.res.missing.join(', ')}</span>}
+                            </div>
+                          )}
+                        </td>
+                        <td className="text-left px-2 text-[11px] max-w-[155px]">
+                          <div className={lineIdx === 0 ? 'font-semibold leading-tight' : 'opacity-65 leading-tight'}>
+                            {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
+                          </div>
+                        </td>
+                        <td className="text-center font-mono text-[11px] whitespace-nowrap px-1.5 leading-tight">
+                          <div className={lineIdx === 0 ? '' : 'opacity-65'}>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
+                          <div className={lineIdx === 0 ? '' : 'opacity-65'}>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
+                        </td>
+                        <td className="text-center font-mono font-bold whitespace-nowrap text-xs px-2">
                           {line.isLcl ? line.code : `${line.qty} × ${line.code}`}
                         </td>
-                        <td className="text-center font-mono font-bold whitespace-nowrap">
+                        <td className="text-center font-mono font-bold whitespace-nowrap px-2">
                           {fmtUSD(line.oceanUsd)}
                         </td>
-                        <td className="text-center font-mono whitespace-nowrap text-xs">
-                          <div className="font-bold">{fmtUSD(totalLineSurcharge)}</div>
-                          {!line.isLcl && (
-                            <div className="text-[10px] opacity-85">
-                              THC {fmtUSD(line.thcEach * line.qty)}
-                              {sealPerCont > 0 ? ` + Seal ${fmtUSD(sealPerCont * line.qty)}` : ''}
-                              {perContFuel > 0 ? ` + BAF/LSS/PSS ${fmtUSD(perContFuel * line.qty)}` : ''}
-                              {line.shipmentFee > 0 ? ` + B/L ${fmtUSD(line.shipmentFee)}/lô` : ''}
+                        <td className="text-center font-mono text-xs px-2.5">
+                          <div className="font-bold whitespace-nowrap">{fmtUSD(totalLineSurcharge)}</div>
+                          {surchargeParts.length > 0 && (
+                            <div className="text-[10.5px] opacity-90 leading-snug whitespace-normal break-words">
+                              {surchargeParts.join(' + ')}
                             </div>
                           )}
                         </td>

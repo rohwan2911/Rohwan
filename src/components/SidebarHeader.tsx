@@ -51,7 +51,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'xnk-pricing', label: 'Bảng tính giá', icon: Calculator, roles: ['XNK', 'ADMIN'] },
       { id: 'xnk-contract', label: 'Hợp đồng Ngoại thương', icon: FileCheck2, roles: ['XNK', 'ADMIN'] },
-      { id: 'xnk-documents', label: 'Bộ chứng từ Xuất khẩu', icon: FolderOpen, roles: ['XNK', 'ADMIN'] },
+      { id: 'xnk-documents', label: 'Tạo Booking', icon: FolderOpen, roles: ['XNK', 'ADMIN'] },
     ],
   },
   {
@@ -78,7 +78,7 @@ const VIEW_TITLES: Record<ViewId, string> = {
   'sales-customers': 'Danh sách Khách hàng Quốc tế',
   'xnk-pricing': 'Bảng Tính giá XNK · FCL/LCL & Incoterms 2020',
   'xnk-contract': 'Quản lý Hợp đồng Ngoại thương',
-  'xnk-documents': 'Bộ chứng từ Xuất khẩu (Docs Hub)',
+  'xnk-documents': 'Quản lý Tạo Booking & Đặt chỗ Vận tải',
   'xnk-shipping': 'Lịch tàu & Cước vận chuyển Đường biển',
   'xnk-rates': 'Bảng giá Phụ phí, Bao bì, Bảo hiểm & Container',
   'master-products': 'Danh mục Sản phẩm Nông sản Xuất khẩu',

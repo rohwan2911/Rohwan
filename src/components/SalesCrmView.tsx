@@ -54,6 +54,7 @@ import {
   isPricedReadyStatus,
   isQuickCaptureStatus,
   isSentWaitingCustomerStatus,
+  isWaitingPricingStatus,
   normalizeCountryName,
   normalizePlainText,
   parseLocaleNumber,
@@ -959,6 +960,29 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
   const quotationRows = useMemo(() => {
     return filteredInquiries.filter((i) => !isQuickCaptureStatus(i.inquiry_status));
   }, [filteredInquiries]);
+
+  const sentQuotationRows = useMemo(() => {
+    const proposalIds = new Set(data.proposals.map((p) => p.order_id));
+    return quotationRows.filter((inq) => {
+      if (isWaitingPricingStatus(inq.inquiry_status)) return false;
+      const extra = proposalMetaMap[inq.order_id];
+      const sendCount =
+        typeof extra?.send_count === 'number' && extra.send_count > 0
+          ? extra.send_count
+          : inq.sent_mail_link
+          ? 1
+          : 0;
+      const hasProposal = proposalIds.has(inq.order_id);
+      return (
+        hasProposal ||
+        sendCount > 0 ||
+        isPricedReadyStatus(inq.inquiry_status) ||
+        isSentWaitingCustomerStatus(inq.inquiry_status) ||
+        isConfirmedStatus(inq.inquiry_status) ||
+        isContractCreatedStatus(inq.inquiry_status)
+      );
+    });
+  }, [quotationRows, data.proposals, proposalMetaMap]);
 
   const salesContractsList = useMemo(() => {
     return data.orders
@@ -2027,7 +2051,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
   };
 
   if (activeView === 'sales-quotation') {
-    const followUpCountDue = quotationRows.filter((inq) => {
+    const followUpCountDue = sentQuotationRows.filter((inq) => {
       const extra = proposalMetaMap[inq.order_id];
       const sendCount =
         typeof extra?.send_count === 'number' && extra.send_count > 0
@@ -2045,7 +2069,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
       <div className="space-y-4">
         <div className="agri-table-wrap">
           <div className="px-4 py-3 bg-[#0f4a33] border-b border-[#186635] flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-[#fff5d6]">Quản lý Báo giá Khách hàng ({quotationRows.length})</h3>
+            <h3 className="text-sm font-extrabold text-[#fff5d6]">Quản lý Báo giá Khách hàng ({sentQuotationRows.length})</h3>
             {followUpCountDue > 0 && (
               <span className="keep-badge-color inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold">
                 <BellRing className="w-3.5 h-3.5 text-[#8c3b3b]" />
@@ -2069,7 +2093,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {quotationRows.map((inq) => {
+                {sentQuotationRows.map((inq) => {
                   const cus = data.consignees.find((c) => c.consignee_id === inq.consignee_id);
                   const prop = data.proposals.find((p) => p.order_id === inq.order_id);
                   const extra = proposalMetaMap[inq.order_id];
@@ -2267,10 +2291,10 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     </tr>
                   );
                 })}
-                {quotationRows.length === 0 && (
+                {sentQuotationRows.length === 0 && (
                   <tr>
                     <td colSpan={7} className="text-center py-8 opacity-75">
-                      Chưa có báo giá nào trong danh sách.
+                      Chưa có báo giá nào sẵn sàng hoặc đã gửi khách hàng. (Các yêu cầu đang chờ XNK tính giá nằm ở mục Danh sách tính giá.)
                     </td>
                   </tr>
                 )}
