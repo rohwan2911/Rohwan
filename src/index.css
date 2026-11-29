@@ -304,9 +304,50 @@ html, body, #root {
 
 .agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell,
 .agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell div:not(.keep-hover-color),
-.agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell span:not(.keep-badge-color):not(.keep-hover-color) {
-  background-color: inherit !important;
-  color: #0b2418 !important;
+.agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell span:not(.keep-badge-color):not(.keep-hover-color),
+.agri-table.merged-split-table.no-split-hover tbody tr:hover .font-mono:not(.keep-hover-color) {
+  color: #07281c !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr:hover td.split-cell {
+  background-color: #e6f5ee !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.is-group-alt:hover td.split-cell {
+  background-color: #daf0e5 !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row td.summary-label-cell,
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-label-cell {
+  background-color: #0f4a33 !important;
+  color: #fff5d6 !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-label-cell div,
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-label-cell span {
+  color: #fff5d6 !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-label-cell .summary-gold-title {
+  color: #f4d98a !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row td.summary-self-cell,
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-self-cell {
+  background-color: #d7eee4 !important;
+  color: #07281c !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row td.summary-fwd-cell,
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-fwd-cell {
+  background-color: #e6f5ee !important;
+  color: #07281c !important;
+}
+
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row td.summary-fwd-cheapest,
+.agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover td.summary-fwd-cheapest {
+  background-color: #f4e4ad !important;
+  color: #07281c !important;
 }
 
 .agri-table tbody tr:hover td:not(.keep-hover-color),
@@ -315,7 +356,7 @@ html, body, #root {
   color: #ffffff;
 }
 
-.agri-table tbody tr:hover .font-mono:not(.keep-hover-color) {
+.agri-table:not(.no-split-hover) tbody tr:hover .font-mono:not(.keep-hover-color) {
   color: #fff3c4 !important;
 }
 
