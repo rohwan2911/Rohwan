@@ -428,6 +428,15 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                       </td>
                       <td className="text-center space-y-1.5">
                         <div>
+                          <span
+                            className={`keep-badge-color inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              hasBooking ? 'bg-[#16977f] text-white' : 'bg-[#f4d98a]/80 text-[#07281c]'
+                            }`}
+                          >
+                            {hasBooking ? 'Đã có Booking' : 'Chờ tạo Booking'}
+                          </span>
+                        </div>
+                        <div>
                           <button
                             type="button"
                             onClick={() => openBookingModal(ord)}
@@ -448,39 +457,6 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                             )}
                           </button>
                         </div>
-                        <div className="inline-flex flex-wrap justify-center gap-1">
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'INVOICE', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#0f4a33]/90 text-[#fff5d6] text-[10px] font-bold cursor-pointer">Invoice</button>
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'PACKING_LIST', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#16977f] text-white text-[10px] font-bold cursor-pointer">PL</button>
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'CO', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] border border-[#186635] text-[10px] font-bold cursor-pointer">C/O</button>
-                          <button type="button" onClick={() => onOpenPreview({ kind: 'BL', orderId: ord.order_id })} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#07281c] text-[#fff5d6] text-[10px] font-bold cursor-pointer">Draft B/L</button>
-                        </div>
-                        {(isStoredDocumentPath(meta?.invoice_link) ||
-                          isStoredDocumentPath(meta?.packing_list_link) ||
-                          isStoredDocumentPath(meta?.co_link) ||
-                          isStoredDocumentPath(meta?.bl_link)) && (
-                          <div className="flex justify-center flex-wrap gap-1">
-                            {meta?.invoice_link && (
-                              <button type="button" onClick={() => openDocumentWithSignedUrl(meta.invoice_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> CI
-                              </button>
-                            )}
-                            {meta?.packing_list_link && (
-                              <button type="button" onClick={() => openDocumentWithSignedUrl(meta.packing_list_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> PL
-                              </button>
-                            )}
-                            {meta?.co_link && (
-                              <button type="button" onClick={() => openDocumentWithSignedUrl(meta.co_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> CO
-                              </button>
-                            )}
-                            {meta?.bl_link && (
-                              <button type="button" onClick={() => openDocumentWithSignedUrl(meta.bl_link!).catch((e: any) => onToast('error', e?.message || 'Lỗi tải file'))} className="keep-btn-style px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                                <FileDown className="w-2.5 h-2.5" /> BL
-                              </button>
-                            )}
-                          </div>
-                        )}
                       </td>
                     </tr>
                   );

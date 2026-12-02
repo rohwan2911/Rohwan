@@ -223,6 +223,8 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [selectedScheduleRowKey, setSelectedScheduleRowKey] = useState('');
   const [khung2Collapsed, setKhung2Collapsed] = useState(false);
   const [bookingChannelLock, setBookingChannelLock] = useState<'NONE' | 'CARRIER' | 'FWD'>('NONE');
+  const [khung2TempFilter, setKhung2TempFilter] = useState<'ALL' | 'DRY' | 'REEFER'>('ALL');
+  const [khung2SizeFilter, setKhung2SizeFilter] = useState<'ALL' | '20' | '40' | 'HC_RH'>('ALL');
 
   // Multi-FWD Floating Comparison Modal (persisted per order_id in localStorage)
   const [multiFwdModalOpen, setMultiFwdModalOpen] = useState(false);
@@ -519,6 +521,55 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       data.pricingRates
     );
   }, [q20dc, q40dc, q40hc, q20rf, q40rf, q40rh, itemsState, usePallet, lclBasis, lclRate, data.products, data.pricingRates]);
+
+  // Auto-filter Khung 2 by cargo temperature (Dry vs Reefer) & container size when an order is selected
+  useEffect(() => {
+    if (!selectedOrderId && itemsState.length === 0) {
+      setKhung2TempFilter('ALL');
+      setKhung2SizeFilter('ALL');
+      return;
+    }
+    const hasCold =
+      mix.reefer > 0 ||
+      itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
+    const hasDry =
+      mix.dry > 0 ||
+      itemsState.some((it) => !isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
+
+    if (hasCold && !hasDry) setKhung2TempFilter('REEFER');
+    else if (hasDry && !hasCold) setKhung2TempFilter('DRY');
+    else setKhung2TempFilter('ALL');
+
+    const has20 = mix.q20dc > 0 || mix.q20rf > 0;
+    const has40 = mix.q40dc > 0 || mix.q40rf > 0;
+    const hasHcRh = mix.q40hc > 0 || mix.q40rh > 0;
+    const countGroups = [has20, has40, hasHcRh].filter(Boolean).length;
+    if (countGroups === 1) {
+      if (has20) setKhung2SizeFilter('20');
+      else if (has40) setKhung2SizeFilter('40');
+      else setKhung2SizeFilter('HC_RH');
+    } else if (mix.total === 0 && palletPool.totalCbm > 0) {
+      if (palletPool.totalCbm <= 28) setKhung2SizeFilter('20');
+      else if (palletPool.totalCbm <= 58) setKhung2SizeFilter('40');
+      else setKhung2SizeFilter('HC_RH');
+    } else {
+      setKhung2SizeFilter('ALL');
+    }
+  }, [
+    selectedOrderId,
+    itemsState,
+    data.products,
+    mix.reefer,
+    mix.dry,
+    mix.q20dc,
+    mix.q20rf,
+    mix.q40dc,
+    mix.q40rf,
+    mix.q40hc,
+    mix.q40rh,
+    mix.total,
+    palletPool.totalCbm,
+  ]);
 
   const activeSch = useMemo(() => data.schedules.find((s) => s.schedule_id === selectedScheduleId), [data.schedules, selectedScheduleId]);
 
@@ -1654,6 +1705,77 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             </div>
           </div>
         </div>
+        {/* Filter Tabs (Tất cả / Hàng Khô / Hàng Lạnh) + Size Filter + Xem tất cả */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex rounded-lg overflow-hidden border border-[#f4d98a]/50 bg-[#07281c]/50">
+              {(
+                [
+                  { id: 'ALL', label: 'Tất cả' },
+                  { id: 'DRY', label: 'Hàng Khô (DC/HC)' },
+                  { id: 'REEFER', label: 'Hàng Lạnh (RF/RH)' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setKhung2TempFilter(tab.id);
+                    setKhung2Collapsed(false);
+                  }}
+                  className={`px-2.5 py-1 font-bold cursor-pointer transition-colors ${
+                    khung2TempFilter === tab.id
+                      ? 'bg-[#f4d98a] text-[#07281c]'
+                      : 'text-[#fff5d6] hover:bg-white/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex rounded-lg overflow-hidden border border-[#186635] bg-[#07281c]/40">
+              {(
+                [
+                  { id: 'ALL', label: 'Tất cả cỡ' },
+                  { id: '20', label: "20'" },
+                  { id: '40', label: "40'" },
+                  { id: 'HC_RH', label: "40'HC / RH" },
+                ] as const
+              ).map((sz) => (
+                <button
+                  key={sz.id}
+                  type="button"
+                  onClick={() => {
+                    setKhung2SizeFilter(sz.id);
+                    setKhung2Collapsed(false);
+                  }}
+                  className={`px-2 py-1 font-mono font-bold cursor-pointer transition-colors ${
+                    khung2SizeFilter === sz.id
+                      ? 'bg-[#16977f] text-white'
+                      : 'text-[#d2ebe0] hover:bg-white/10'
+                  }`}
+                >
+                  {sz.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(khung2TempFilter !== 'ALL' || khung2SizeFilter !== 'ALL' || khung2Collapsed) && (
+            <button
+              type="button"
+              onClick={() => {
+                setKhung2TempFilter('ALL');
+                setKhung2SizeFilter('ALL');
+                setKhung2Collapsed(false);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#0f4a33] border border-[#f4d98a]/60 text-[#f4d98a] font-bold cursor-pointer hover:bg-[#07281c]"
+            >
+              Xem tất cả
+            </button>
+          )}
+        </div>
+
         {bookingChannelLock === 'FWD' && (
           <div className="rounded-xl bg-[#07281c]/70 border border-[#f4d98a]/70 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#fff5d6]">
             <span className="inline-flex items-center gap-1.5">
@@ -1662,10 +1784,11 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             </span>
           </div>
         )}
+
+        {/* Style 1: Flat Rows Shipping Schedule Comparison Table */}
         <div className={`agri-table-wrap ${bookingChannelLock === 'FWD' ? 'opacity-55 pointer-events-none' : ''}`}>
           <div
-            className="agri-table-scroll"
-            style={{ maxHeight: khung2Collapsed ? '180px' : '285px', overflowY: 'auto' }}
+            className="agri-table-scroll max-h-[300px] overflow-y-auto"
           >
             <table className="agri-table merged-split-table w-full" style={{ tableLayout: 'auto' }}>
               <thead className="sticky top-0 z-10">
@@ -1679,229 +1802,236 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     Cước biển
                     <span className="th-unit">(USD/cont)</span>
                   </th>
-                  <th className="text-center min-w-[270px] px-2.5">
+                  <th className="text-center min-w-[230px] px-2">
                     Phụ phí tàu
+                    <span className="th-unit">(USD)</span>
+                  </th>
+                  <th className="text-center w-28 px-2">
+                    Tổng cước
                     <span className="th-unit">(USD)</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {scheduleEvaluations.evals
-                  .filter((ev) => !khung2Collapsed || !selectedScheduleId || ev.s.schedule_id === selectedScheduleId)
-                  .map((ev, evIdx) => {
-                  const sid = ev.s.schedule_id;
-                  const sch = ev.s;
-                  const perContFuel = toNum(sch.baf_fee) + toNum(sch.lss_fee) + toNum(sch.pss_fee);
-                  const hasBillSealCombined = toNum(sch.bill_seal_fee_shipment) > 0 && toNum(sch.b_l_fee) <= 0 && toNum(sch.seal_fee) <= 0;
-                  const sealPerCont = hasBillSealCombined ? 0 : toNum(sch.seal_fee);
-                  const blPerShipment = hasBillSealCombined ? toNum(sch.bill_seal_fee_shipment) : toNum(sch.b_l_fee);
-
-                  const hasActiveOrder = Boolean(selectedOrderId || itemsState.length > 0);
-                  const hasColdItems =
-                    itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name)) ||
-                    mix.reefer > 0;
-                  const hasDryItems =
-                    itemsState.some((it) => !isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name)) ||
-                    mix.dry > 0;
-
-                  const itemRows: Array<{
+                {(() => {
+                  const flatRows: Array<{
+                    rowKey: string;
+                    sid: string;
+                    ev: (typeof scheduleEvaluations.evals)[number];
                     code: string;
+                    kind: 'DRY' | 'REEFER' | 'LCL';
+                    sizeBucket: '20' | '40' | 'HC_RH' | 'LCL';
                     qty: number;
                     oceanUsd: number;
-                    perContSurcharge: number;
-                    thcEach: number;
-                    shipmentFee: number;
+                    totalSurcharge: number;
+                    totalCost: number;
+                    surchargeParts: string[];
                     isLcl?: boolean;
                   }> = [];
 
-                  if (mix.total > 0 || mix.hasLcl) {
-                    const specs: Array<[string, number, number, number]> = [
-                      ["20'DC", mix.q20dc, toNum(sch.rate_20_dc), toNum(sch.thc_20_dry)],
-                      ["20'RF", mix.q20rf, toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer)],
-                      ["40'DC", mix.q40dc, toNum(sch.rate_40_dc), toNum(sch.thc_40_dry)],
-                      ["40'RF", mix.q40rf, toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer)],
-                      ["40'HC", mix.q40hc, toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry)],
-                      ["40'RH", mix.q40rh, toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer)],
+                  scheduleEvaluations.evals.forEach((ev) => {
+                    const sid = ev.s.schedule_id;
+                    const sch = ev.s;
+                    const perContFuel = toNum(sch.baf_fee) + toNum(sch.lss_fee) + toNum(sch.pss_fee);
+                    const hasBillSealCombined =
+                      toNum(sch.bill_seal_fee_shipment) > 0 && toNum(sch.b_l_fee) <= 0 && toNum(sch.seal_fee) <= 0;
+                    const sealPerCont = hasBillSealCombined ? 0 : toNum(sch.seal_fee);
+                    const blPerShipment = hasBillSealCombined ? toNum(sch.bill_seal_fee_shipment) : toNum(sch.b_l_fee);
+
+                    const allNaturalSpecs: Array<[string, number, number, 'DRY' | 'REEFER', '20' | '40' | 'HC_RH', number]> = [
+                      ["20'DC", toNum(sch.rate_20_dc), toNum(sch.thc_20_dry), 'DRY', '20', mix.q20dc],
+                      ["20'RF", toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer), 'REEFER', '20', mix.q20rf],
+                      ["40'DC", toNum(sch.rate_40_dc), toNum(sch.thc_40_dry), 'DRY', '40', mix.q40dc],
+                      ["40'RF", toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer), 'REEFER', '40', mix.q40rf],
+                      [
+                        "40'HC",
+                        toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0),
+                        toNum(sch.thc_40_dry),
+                        'DRY',
+                        'HC_RH',
+                        mix.q40hc,
+                      ],
+                      [
+                        "40'RH",
+                        toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0),
+                        toNum(sch.thc_40_reefer),
+                        'REEFER',
+                        'HC_RH',
+                        mix.q40rh,
+                      ],
                     ];
-                    specs.forEach(([code, qty, rate, thc]) => {
-                      if (qty <= 0) return;
-                      itemRows.push({
+
+                    allNaturalSpecs.forEach(([code, rate, thc, kind, sizeBucket, planQty], idx) => {
+                      if (rate <= 0 && planQty <= 0) return;
+                      if (khung2TempFilter !== 'ALL' && kind !== khung2TempFilter) return;
+                      if (khung2SizeFilter !== 'ALL' && sizeBucket !== khung2SizeFilter) return;
+                      const qty = planQty > 0 ? planQty : 1;
+                      const oceanUsd = Math.round(qty * rate * 100) / 100;
+                      const perContSurcharge = Math.round(qty * (thc + sealPerCont + perContFuel) * 100) / 100;
+                      const totalSurcharge = Math.round((perContSurcharge + blPerShipment) * 100) / 100;
+                      const totalCost = Math.round((oceanUsd + totalSurcharge) * 100) / 100;
+                      const surchargeParts: string[] = [];
+                      if (thc > 0) surchargeParts.push(`THC ${fmtUSD(thc * qty)}`);
+                      if (sealPerCont > 0) surchargeParts.push(`Seal ${fmtUSD(sealPerCont * qty)}`);
+                      if (perContFuel > 0) surchargeParts.push(`BAF/LSS/PSS ${fmtUSD(perContFuel * qty)}`);
+                      if (blPerShipment > 0) surchargeParts.push(`B/L ${fmtUSD(blPerShipment)}/lô`);
+
+                      flatRows.push({
+                        rowKey: `${sid}::${code}::${idx}`,
+                        sid,
+                        ev,
                         code,
+                        kind,
+                        sizeBucket,
                         qty,
-                        oceanUsd: Math.round(qty * rate * 100) / 100,
-                        perContSurcharge: Math.round(qty * (thc + sealPerCont + perContFuel) * 100) / 100,
-                        thcEach: thc,
-                        shipmentFee: 0,
+                        oceanUsd,
+                        totalSurcharge,
+                        totalCost,
+                        surchargeParts,
                       });
                     });
-                    if (mix.hasLcl) {
-                      itemRows.push({
+
+                    if (mix.hasLcl && khung2TempFilter === 'ALL' && khung2SizeFilter === 'ALL') {
+                      flatRows.push({
+                        rowKey: `${sid}::LCL::99`,
+                        sid,
+                        ev,
                         code: `LCL (${fmtDecimal(mix.lclWm, 2)} W/M)`,
+                        kind: 'LCL',
+                        sizeBucket: 'LCL',
                         qty: 1,
                         oceanUsd: ev.res.lclOcean,
-                        perContSurcharge: Math.max(0, Math.round((ev.res.surcharge - (itemRows.reduce((s, r) => s + r.perContSurcharge, 0) + (itemRows.length > 0 ? blPerShipment : 0))) * 100) / 100),
-                        thcEach: 0,
-                        shipmentFee: 0,
+                        totalSurcharge: Math.round(ev.res.surcharge * 100) / 100,
+                        totalCost: Math.round((ev.res.lclOcean + ev.res.surcharge) * 100) / 100,
+                        surchargeParts: [],
                         isLcl: true,
                       });
                     }
-                    if (itemRows.length > 0 && !itemRows[0].isLcl) {
-                      itemRows[0].shipmentFee = blPerShipment;
-                    }
-                  } else {
-                    const allNaturalSpecs: Array<[string, number, number, 'DRY' | 'REEFER']> = [
-                      ["20'DC", toNum(sch.rate_20_dc), toNum(sch.thc_20_dry), 'DRY'],
-                      ["20'RF", toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer), 'REEFER'],
-                      ["40'DC", toNum(sch.rate_40_dc), toNum(sch.thc_40_dry), 'DRY'],
-                      ["40'RF", toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer), 'REEFER'],
-                      ["40'HC", toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry), 'DRY'],
-                      ["40'RH", toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer), 'REEFER'],
-                    ];
-                    const filteredSpecs = hasActiveOrder
-                      ? allNaturalSpecs.filter(([, , , kind]) => {
-                          if (hasColdItems && !hasDryItems) return kind === 'REEFER';
-                          if (hasDryItems && !hasColdItems) return kind === 'DRY';
-                          return true;
-                        })
-                      : allNaturalSpecs.filter(([, rate]) => rate > 0);
-                    const previewSpecs = filteredSpecs.length > 0 ? filteredSpecs : allNaturalSpecs.slice(0, 3);
-                    previewSpecs.forEach(([code, rate, thc]) => {
-                      itemRows.push({
-                        code,
-                        qty: 1,
-                        oceanUsd: rate,
-                        perContSurcharge: Math.round((thc + sealPerCont + perContFuel) * 100) / 100,
-                        thcEach: thc,
-                        shipmentFee: blPerShipment,
-                      });
-                    });
+                  });
+
+                  const displayedRows = flatRows.filter((r) => {
+                    if (!khung2Collapsed || !selectedScheduleId) return true;
+                    if (selectedScheduleRowKey) return r.rowKey === selectedScheduleRowKey;
+                    return r.sid === selectedScheduleId;
+                  });
+
+                  if (displayedRows.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={8} className="split-cell text-center py-6 text-xs opacity-75">
+                          Không có lịch tàu khớp bộ lọc hiện tại. Bấm <strong>Xem tất cả</strong> để hiển thị toàn bộ lịch tàu.
+                        </td>
+                      </tr>
+                    );
                   }
 
-                  const visibleRows = itemRows
-                    .map((line, origIdx) => ({ line, rowKey: `${sid}::${line.code}::${origIdx}`, origIdx }))
-                    .filter(({ rowKey, origIdx }) => {
-                      if (!khung2Collapsed || selectedScheduleId !== sid) return true;
-                      if (selectedScheduleRowKey) return selectedScheduleRowKey === rowKey;
-                      return origIdx === 0;
-                    });
-
-                  const isGroupSelected = selectedScheduleId === sid;
-                  const isGroupAlt = evIdx % 2 === 1;
-
-                  const handleSelectContainerRow = (line: (typeof itemRows)[number], rowKey: string) => {
-                    if (bookingChannelLock === 'FWD') {
-                      onToast('warning', 'Đang khóa theo kênh Forwarder (FWD). Bấm "Mở khóa kênh" để chuyển sang Hãng tàu.');
-                      return;
-                    }
-                    const alreadySelected =
-                      selectedScheduleId === sid &&
-                      (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : false);
-                    if (alreadySelected && !khung2Collapsed) {
-                      setSelectedScheduleId('');
-                      setSelectedScheduleRowKey('');
-                      setKhung2Collapsed(false);
-                      setBookingChannelLock('NONE');
-                      return;
-                    }
-                    setSelectedScheduleId(sid);
-                    setSelectedScheduleRowKey(rowKey);
-                    setBookingChannelLock('CARRIER');
-                    if (selectedOrderId) {
-                      try {
-                        localStorage.setItem(
-                          `green_agri_booking_partner_${selectedOrderId}`,
-                          JSON.stringify({
-                            source: 'CARRIER',
-                            scheduleId: sid,
-                            shippingLine: sch.shipping_line,
-                            etd: sch.etd,
-                            eta: sch.eta,
-                          })
-                        );
-                      } catch {
-                        // ignore storage quota
-                      }
-                    }
-                    // Auto-populate container mix if user clicked a preview row before setting container qty
-                    if (mix.total === 0 && !mix.hasLcl && !line.isLcl) {
-                      setQ20dc(line.code === "20'DC" ? 1 : 0);
-                      setQ40dc(line.code === "40'DC" ? 1 : 0);
-                      setQ40hc(line.code === "40'HC" ? 1 : 0);
-                      setQ20rf(line.code === "20'RF" ? 1 : 0);
-                      setQ40rf(line.code === "40'RF" ? 1 : 0);
-                      setQ40rh(line.code === "40'RH" ? 1 : 0);
-                    }
-                    setKhung2Collapsed(true);
-                  };
-
-                  return visibleRows.map(({ line, rowKey }, visibleIdx) => {
-                    const totalLineSurcharge = Math.round((line.perContSurcharge + line.shipmentFee) * 100) / 100;
+                  return displayedRows.map((row, rowIdx) => {
+                    const { ev, sid } = row;
+                    const sch = ev.s;
                     const isSelectedRow =
-                      isGroupSelected &&
-                      (selectedScheduleRowKey ? selectedScheduleRowKey === rowKey : visibleIdx === 0);
+                      selectedScheduleId === sid &&
+                      (selectedScheduleRowKey ? selectedScheduleRowKey === row.rowKey : rowIdx === 0);
 
-                    const surchargeParts: string[] = [];
-                    if (!line.isLcl) {
-                      if (line.thcEach > 0) surchargeParts.push(`THC ${fmtUSD(line.thcEach * line.qty)}`);
-                      if (sealPerCont > 0) surchargeParts.push(`Seal ${fmtUSD(sealPerCont * line.qty)}`);
-                      if (perContFuel > 0) surchargeParts.push(`BAF/LSS/PSS ${fmtUSD(perContFuel * line.qty)}`);
-                      if (line.shipmentFee > 0) surchargeParts.push(`B/L ${fmtUSD(line.shipmentFee)}/lô`);
-                    }
+                    const handleSelectFlatRow = () => {
+                      if (bookingChannelLock === 'FWD') {
+                        onToast('warning', 'Đang khóa theo kênh Forwarder (FWD). Bấm "Mở khóa kênh" để chuyển sang Hãng tàu.');
+                        return;
+                      }
+                      if (isSelectedRow && !khung2Collapsed) {
+                        setSelectedScheduleId('');
+                        setSelectedScheduleRowKey('');
+                        setKhung2Collapsed(false);
+                        setBookingChannelLock('NONE');
+                        return;
+                      }
+                      setSelectedScheduleId(sid);
+                      setSelectedScheduleRowKey(row.rowKey);
+                      setBookingChannelLock('CARRIER');
+                      if (selectedOrderId) {
+                        try {
+                          localStorage.setItem(
+                            `green_agri_booking_partner_${selectedOrderId}`,
+                            JSON.stringify({
+                              source: 'CARRIER',
+                              scheduleId: sid,
+                              shippingLine: sch.shipping_line,
+                              etd: sch.etd,
+                              eta: sch.eta,
+                            })
+                          );
+                        } catch {
+                          // ignore storage quota
+                        }
+                      }
+                      if (mix.total === 0 && !mix.hasLcl && !row.isLcl) {
+                        setQ20dc(row.code === "20'DC" ? 1 : 0);
+                        setQ40dc(row.code === "40'DC" ? 1 : 0);
+                        setQ40hc(row.code === "40'HC" ? 1 : 0);
+                        setQ20rf(row.code === "20'RF" ? 1 : 0);
+                        setQ40rf(row.code === "40'RF" ? 1 : 0);
+                        setQ40rh(row.code === "40'RH" ? 1 : 0);
+                      }
+                      setKhung2Collapsed(true);
+                    };
 
                     return (
                       <tr
-                        key={rowKey}
-                        onClick={() => handleSelectContainerRow(line, rowKey)}
-                        className={`cursor-pointer ${isGroupAlt ? 'is-group-alt' : ''} ${
-                          isGroupSelected ? 'is-group-selected' : ''
-                        } ${isSelectedRow ? 'is-split-selected' : ''} ${
-                          visibleIdx === 0 ? 'schedule-group-start' : 'schedule-sub-row'
+                        key={row.rowKey}
+                        onClick={handleSelectFlatRow}
+                        className={`cursor-pointer ${rowIdx % 2 === 1 ? 'is-group-alt' : ''} ${
+                          isSelectedRow ? 'is-split-selected' : ''
                         }`}
                       >
-                        {visibleIdx === 0 && (
-                          <>
-                            <td rowSpan={visibleRows.length} className="merged-cell text-center font-mono text-[11px] font-bold whitespace-nowrap px-1.5">
-                              {sid}
-                            </td>
-                            <td rowSpan={visibleRows.length} className="merged-cell text-left px-2 max-w-[145px]">
-                              <div className="text-xs font-bold truncate">{sch.shipping_line}</div>
-                              <div className="flex flex-wrap gap-0.5 mt-0.5">
-                                {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
-                                {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9.5px] font-bold">★ Tối ưu</span>}
-                                {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#0f4a33] text-white text-[9.5px]">Thấp nhất</span>}
-                                {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
-                                {ev.hasMissing && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Thiếu: {ev.res.missing.join(', ')}</span>}
-                              </div>
-                            </td>
-                            <td rowSpan={visibleRows.length} className="merged-cell text-left px-2 text-[11px] max-w-[155px]">
-                              <div className="font-semibold leading-tight">
-                                {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
-                              </div>
-                            </td>
-                            <td rowSpan={visibleRows.length} className="merged-cell text-center font-mono text-[11px] whitespace-nowrap px-1.5 leading-tight">
-                              <div>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
-                              <div>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
-                            </td>
-                          </>
-                        )}
+                        <td className="split-cell text-center font-mono text-[11px] font-bold whitespace-nowrap px-1.5">
+                          {sid}
+                        </td>
+                        <td className="split-cell text-left px-2 max-w-[155px]">
+                          <div className="text-xs font-bold truncate">{sch.shipping_line}</div>
+                          <div className="flex flex-wrap gap-0.5 mt-0.5">
+                            {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
+                            {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9.5px] font-bold">★ Tối ưu</span>}
+                            {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#0f4a33] text-white text-[9.5px]">Thấp nhất</span>}
+                            {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
+                          </div>
+                        </td>
+                        <td className="split-cell text-left px-2 text-[11px] max-w-[165px]">
+                          <div className="font-semibold leading-tight">
+                            {deduplicatePortName(sch.pol)} → {deduplicatePortName(sch.pod)}
+                          </div>
+                        </td>
+                        <td className="split-cell text-center font-mono text-[11px] whitespace-nowrap px-1.5 leading-tight">
+                          <div>ETD: {formatDateDDMMYYYY(sch.etd)}</div>
+                          <div>ETA: {formatDateDDMMYYYY(sch.eta)}</div>
+                        </td>
                         <td className="split-cell text-center font-mono font-bold whitespace-nowrap text-xs px-2">
-                          {line.isLcl ? line.code : `${line.qty} × ${line.code}`}
+                          <span
+                            className={`keep-badge-color inline-block px-1.5 py-0.5 rounded text-[11px] font-extrabold ${
+                              row.kind === 'REEFER'
+                                ? 'bg-[#0f4a33] text-[#f4d98a]'
+                                : 'bg-[#d7eee4] text-[#07281c] border border-[#186635]/40'
+                            }`}
+                          >
+                            {row.isLcl ? row.code : `${row.qty} × ${row.code}`}
+                          </span>
                         </td>
                         <td className="split-cell text-center font-mono font-bold whitespace-nowrap px-2">
-                          {fmtUSD(line.oceanUsd)}
+                          {fmtUSD(row.oceanUsd)}
                         </td>
-                        <td className="split-cell text-center font-mono text-xs px-2.5">
-                          <div className="font-bold whitespace-nowrap">{fmtUSD(totalLineSurcharge)}</div>
-                          {surchargeParts.length > 0 && (
-                            <div className="text-[10.5px] opacity-90 leading-snug whitespace-normal break-words">
-                              {surchargeParts.join(' + ')}
+                        <td className="split-cell text-center font-mono text-xs px-2">
+                          <div className="font-bold whitespace-nowrap">{fmtUSD(row.totalSurcharge)}</div>
+                          {row.surchargeParts.length > 0 && (
+                            <div className="text-[10px] opacity-85 leading-snug whitespace-normal break-words">
+                              {row.surchargeParts.join(' + ')}
                             </div>
                           )}
+                        </td>
+                        <td className="split-cell text-center font-mono font-extrabold whitespace-nowrap px-2 text-[#0f4a33]">
+                          {fmtUSD(row.totalCost)}
                         </td>
                       </tr>
                     );
                   });
-                })}
+                })()}
               </tbody>
             </table>
           </div>
@@ -2220,193 +2350,6 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                 })}
               </div>
               {insClauseEng && <div className="text-[11px] text-[#0f4a33] font-semibold">Điều khoản HĐ: {insClauseEng}</div>}
-            </div>
-
-            {/* Compact Applied Logistics Cost Summary + 3-Layer LCL Preliminary Engine & Guardrails */}
-            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-extrabold text-[#07281c]">
-                    Chi phí Logistics áp dụng
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold text-[10.5px]">
-                    {lclPrelim.isPrelimActive
-                      ? 'Dự toán sơ bộ LCL (3 lớp)'
-                      : lclPrelim.hasRealFwdOverride
-                      ? `Giá thực tế FWD: ${appliedFwdName || 'Đã áp dụng'}`
-                      : execOption === 'SELF'
-                      ? '1. Công ty Tự làm'
-                      : execOption === 'HYBRID'
-                      ? '2. Kết hợp Tự làm + FWD'
-                      : '3. Thuê FWD trọn gói'}
-                  </span>
-                  {lclPrelim.isUnderOneContainer && lclPrelim.hasRealFwdOverride && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAppliedFwdName('');
-                        setFwdOceanStr('');
-                        setFwdTruckStr('');
-                        setFwdCustomsStr('');
-                        setFwdPermitsStr('');
-                        setBookingChannelLock('NONE');
-                        onToast('info', 'Đã quay lại Dự toán sơ bộ LCL 3 lớp (chưa có báo giá FWD cuối).');
-                      }}
-                      className="px-2 py-0.5 rounded bg-[#d7eee4] text-[#07281c] border border-[#186635]/60 text-[10px] font-bold cursor-pointer hover:brightness-95"
-                    >
-                      Quay lại dự toán 3 lớp
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#07281c] bg-white/90 px-2 py-0.5 rounded border border-[#186635]/40">
-                    <span>Hiệu lực BG:</span>
-                    <input
-                      type="number"
-                      min={7}
-                      max={15}
-                      value={quoteValidityDaysStr}
-                      onChange={(e) => setQuoteValidityDaysStr(e.target.value)}
-                      className="w-10 text-center font-mono font-extrabold bg-transparent outline-none"
-                    />
-                    <span className="opacity-80">ngày (7–15d)</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Three-Layer LCL Preliminary Costing Breakdown (only active when LCL < 15 CBM and no real FWD quote applied yet) */}
-              {lclPrelim.isPrelimActive && (
-                <div className="rounded-lg bg-[#d7eee4]/90 border border-[#186635]/50 p-2.5 space-y-2 text-[11px] text-[#07281c]">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#186635]/25 pb-1.5">
-                    <span className="font-extrabold text-[#0f4a33]">
-                      Cơ chế Dự toán Sơ bộ LCL 3 Lớp (Tự ghi đè khi áp dụng báo giá FWD thực tế)
-                    </span>
-                    <span className="font-mono font-bold text-[10.5px] text-[#0f4a33]">
-                      {lclPrelim.autoSafetyRangeLabel}
-                    </span>
-                  </div>
-
-                  {/* Layer A: Volume-Variable Costs */}
-                  <div className="bg-white/80 rounded-md p-2 border border-[#186635]/25 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
-                      <span>Lớp A · Biến đổi theo W/M (Ocean + CFS + Trucking)</span>
-                      <span className="font-mono text-[#0f4a33] whitespace-nowrap">
-                        {fmtUSD(lclPrelim.layerATotalUsd)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
-                      <label className="inline-flex items-center gap-1">
-                        <span>Đệm CBM (+5–10%):</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={lclCbmBufferPctStr}
-                          onChange={(e) => setLclCbmBufferPctStr(e.target.value)}
-                          className="w-11 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
-                        />
-                        <span>%</span>
-                      </label>
-                      <span className="font-mono">
-                        → CBM làm tròn: <strong>{fmtNumber(lclPrelim.bufferedCbm)}</strong> · W/M:{' '}
-                        <strong>{fmtDecimal(lclPrelim.bufferedWm, 2)}</strong>
-                      </span>
-                      <label className="inline-flex items-center gap-1">
-                        <span>Biên an toàn:</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder={String(lclPrelim.autoSafetyVarPct)}
-                          value={lclSafetyVarPctOverride !== '' ? lclSafetyVarPctOverride : String(lclPrelim.autoSafetyVarPct)}
-                          onChange={(e) => setLclSafetyVarPctOverride(e.target.value)}
-                          className="w-11 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
-                        />
-                        <span>%</span>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Layer B: Fixed Per-Shipment Costs */}
-                  <div className="bg-white/80 rounded-md p-2 border border-[#186635]/25 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
-                      <span>Lớp B · Cố định theo Lô (Không nhân W/M hay % CBM)</span>
-                      <span className="font-mono text-[#0f4a33] whitespace-nowrap">
-                        {fmtUSD(lclPrelim.layerBTotalUsd)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
-                      <label className="inline-flex items-center gap-1">
-                        <span>B/L &amp; Doc ($):</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={lclBlDocFeeStr}
-                          onChange={(e) => setLclBlDocFeeStr(e.target.value)}
-                          className="w-14 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
-                        />
-                      </label>
-                      <span className="font-mono">
-                        HQ: <strong>{fmtUSD(lclPrelim.fixedCustomsUsd)}</strong> · Giấy phép (KD/C/O/HT):{' '}
-                        <strong>{fmtUSD(lclPrelim.fixedPermitsUsd)}</strong>
-                      </span>
-                      <label className="inline-flex items-center gap-1">
-                        <span>Dự phòng kiểm hóa ($):</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={lclFixedContingencyStr}
-                          onChange={(e) => setLclFixedContingencyStr(e.target.value)}
-                          className="w-14 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Layer C (Insurance Formula) + FX Buffer Guardrail */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-white/80 rounded-md p-2 border border-[#186635]/25 text-[10.5px]">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold">Lớp C · Bảo hiểm (CIF/CIP):</span>
-                      <span className="font-mono opacity-85">V=((C+F)×1.1)/(1-R), I=R×V</span>
-                      <label className="inline-flex items-center gap-1 font-semibold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={lclInsRouteRiskBuffer}
-                          onChange={(e) => {
-                            setManualInsurance('');
-                            setLclInsRouteRiskBuffer(e.target.checked);
-                          }}
-                          className="accent-[#0f4a33]"
-                        />
-                        <span>+0.05% rủi ro tuyến</span>
-                      </label>
-                    </div>
-                    <label className="inline-flex items-center gap-1 font-bold">
-                      <span>FX Buffer (+1–1.5%):</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={lclFxBufferPctStr}
-                        onChange={(e) => setLclFxBufferPctStr(e.target.value)}
-                        className="w-12 px-1 py-0.5 rounded border border-[#186635]/50 bg-white font-mono text-center font-bold"
-                      />
-                      <span>%</span>
-                    </label>
-                  </div>
-
-                  {lclPrelim.isCfrOrCif && (
-                    <div className="text-[10.5px] font-semibold text-[#8c3b3b] flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        Cảnh báo CFR/CIF hàng LCL: Cần nhắc khách hàng kiểm tra phí địa phương cảng đích (CFS / CIC / D/O) vì FWD thường thu phí đích cao hơn FCL.
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="text-[11.5px] font-mono font-bold text-[#07281c] flex flex-wrap items-center justify-between gap-2">
-                <span>Chi phí Logistics nội bộ: <strong>{fmtUSD(costing.internalCost)}</strong></span>
-                <span>Chênh lệch cước: <strong>{fmtUSD(costing.internalProfit)}</strong></span>
-              </div>
             </div>
           </div>
 
