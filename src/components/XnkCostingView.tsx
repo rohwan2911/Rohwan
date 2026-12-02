@@ -1653,10 +1653,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             <table className="agri-table merged-split-table w-full" style={{ tableLayout: 'auto' }}>
               <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="text-center w-10 px-1.5">Chọn</th>
                   <th className="text-center w-20 px-1.5">Mã lịch</th>
-                  <th className="text-left w-32 px-2">Hãng tàu</th>
-                  <th className="text-left w-36 px-2">Tuyến</th>
+                  <th className="text-left w-36 px-2">Hãng tàu</th>
+                  <th className="text-left w-40 px-2">Tuyến</th>
                   <th className="text-center w-28 px-1.5">ETD / ETA</th>
                   <th className="text-center w-24 px-2">Loại Cont</th>
                   <th className="text-center w-28 px-2">
@@ -1680,9 +1679,13 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   const sealPerCont = hasBillSealCombined ? 0 : toNum(sch.seal_fee);
                   const blPerShipment = hasBillSealCombined ? toNum(sch.bill_seal_fee_shipment) : toNum(sch.b_l_fee);
 
-                  const isColdDefault =
+                  const hasActiveOrder = Boolean(selectedOrderId || itemsState.length > 0);
+                  const hasColdItems =
                     itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name)) ||
                     mix.reefer > 0;
+                  const hasDryItems =
+                    itemsState.some((it) => !isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name)) ||
+                    mix.dry > 0;
 
                   const itemRows: Array<{
                     code: string;
@@ -1697,10 +1700,10 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   if (mix.total > 0 || mix.hasLcl) {
                     const specs: Array<[string, number, number, number]> = [
                       ["20'DC", mix.q20dc, toNum(sch.rate_20_dc), toNum(sch.thc_20_dry)],
-                      ["40'DC", mix.q40dc, toNum(sch.rate_40_dc), toNum(sch.thc_40_dry)],
-                      ["40'HC", mix.q40hc, toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry)],
                       ["20'RF", mix.q20rf, toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer)],
+                      ["40'DC", mix.q40dc, toNum(sch.rate_40_dc), toNum(sch.thc_40_dry)],
                       ["40'RF", mix.q40rf, toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer)],
+                      ["40'HC", mix.q40hc, toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry)],
                       ["40'RH", mix.q40rh, toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer)],
                     ];
                     specs.forEach(([code, qty, rate, thc]) => {
@@ -1729,17 +1732,22 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       itemRows[0].shipmentFee = blPerShipment;
                     }
                   } else {
-                    const previewSpecs: Array<[string, number, number]> = isColdDefault
-                      ? [
-                          ["20'RF", toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer)],
-                          ["40'RF", toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer)],
-                          ["40'RH", toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer)],
-                        ]
-                      : [
-                          ["20'DC", toNum(sch.rate_20_dc), toNum(sch.thc_20_dry)],
-                          ["40'DC", toNum(sch.rate_40_dc), toNum(sch.thc_40_dry)],
-                          ["40'HC", toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry)],
-                        ];
+                    const allNaturalSpecs: Array<[string, number, number, 'DRY' | 'REEFER']> = [
+                      ["20'DC", toNum(sch.rate_20_dc), toNum(sch.thc_20_dry), 'DRY'],
+                      ["20'RF", toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer), 'REEFER'],
+                      ["40'DC", toNum(sch.rate_40_dc), toNum(sch.thc_40_dry), 'DRY'],
+                      ["40'RF", toNum(sch.rate_40_rf), toNum(sch.thc_40_reefer), 'REEFER'],
+                      ["40'HC", toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0), toNum(sch.thc_40_dry), 'DRY'],
+                      ["40'RH", toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0), toNum(sch.thc_40_reefer), 'REEFER'],
+                    ];
+                    const filteredSpecs = hasActiveOrder
+                      ? allNaturalSpecs.filter(([, , , kind]) => {
+                          if (hasColdItems && !hasDryItems) return kind === 'REEFER';
+                          if (hasDryItems && !hasColdItems) return kind === 'DRY';
+                          return true;
+                        })
+                      : allNaturalSpecs.filter(([, rate]) => rate > 0);
+                    const previewSpecs = filteredSpecs.length > 0 ? filteredSpecs : allNaturalSpecs.slice(0, 3);
                     previewSpecs.forEach(([code, rate, thc]) => {
                       itemRows.push({
                         code,
@@ -1819,13 +1827,10 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       >
                         {visibleIdx === 0 && (
                           <>
-                            <td rowSpan={visibleRows.length} className="merged-cell text-center px-1.5">
-                              <input type="radio" checked={isGroupSelected} readOnly className="accent-[#0f4a33]" />
-                            </td>
                             <td rowSpan={visibleRows.length} className="merged-cell text-center font-mono text-[11px] font-bold whitespace-nowrap px-1.5">
                               {sid}
                             </td>
-                            <td rowSpan={visibleRows.length} className="merged-cell text-left px-2 max-w-[135px]">
+                            <td rowSpan={visibleRows.length} className="merged-cell text-left px-2 max-w-[145px]">
                               <div className="text-xs font-bold truncate">{sch.shipping_line}</div>
                               <div className="flex flex-wrap gap-0.5 mt-0.5">
                                 {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
@@ -2233,13 +2238,6 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     />
                     <span className="opacity-80">ngày (7–15d)</span>
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setMultiFwdModalOpen(true)}
-                    className="px-2.5 py-1 rounded-lg bg-[#f4d98a] text-[#07281c] border border-[#186635] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:brightness-95"
-                  >
-                    <Scale className="w-3.5 h-3.5" /> So sánh nhiều FWD ({fwdQuotes.length})
-                  </button>
                 </div>
               </div>
 
