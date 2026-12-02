@@ -33,10 +33,13 @@ import {
   fmtNumber,
   fmtUSD,
   formatCurrency,
+  formatTradeTermDisplay,
   getOrderStage6Number,
   INCOTERMS_2020_MATRIX,
+  isReeferProduct,
   parseInsuranceCodeString,
   parseOrderItems,
+  resolveEffectiveInsuranceBaseCode,
   resolvePackingSpec,
   stripInternalCodesForCustomer,
   toNum,
@@ -720,16 +723,23 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     validityDays = adjValidityDays,
     payTerm = adjPaymentTerm
   ) => {
-    const pol = ctx.order?.pol || ctx.sch?.pol || 'Cat Lai Port, Ho Chi Minh City, Vietnam';
-    const pod = ctx.order?.pod || ctx.sch?.pod || ctx.inq?.pod || 'Destination Port';
+    const pol = String(ctx.order?.pol || ctx.sch?.pol || 'Cat Lai Port, Ho Chi Minh City, Vietnam').trim();
+    const pod = String(ctx.order?.pod || ctx.sch?.pod || ctx.inq?.pod || 'Destination Port').trim();
     const originCodes = ['EXW', 'FCA', 'FAS', 'FOB'];
     const incUpper = nextInc.toUpperCase();
-    const incPlace = originCodes.includes(incUpper) ? pol : pod;
+    const rawPlace = originCodes.includes(incUpper) ? pol : pod;
+    const incPlace = rawPlace.replace(new RegExp(`^${incUpper}\\s*[-–—:,]?\\s*`, 'i'), '').trim() || rawPlace;
+    const tradeTermDisplay = formatTradeTermDisplay(incUpper, incPlace);
     const insParsed = parseInsuranceCodeString(ctx.prop?.insurance_code || 'INS-NONE', data.pricingRates);
+    const isColdOrder =
+      String(ctx.prop?.container_type || '').toUpperCase().includes('RF') ||
+      String(ctx.prop?.container_type || '').toUpperCase().includes('RH') ||
+      ctx.items.some((it) => isReeferProduct(data.products.find((p) => p.sku_code.toLowerCase() === it.sku.toLowerCase()), it.name));
+    const effInsBase = resolveEffectiveInsuranceBaseCode(insParsed.baseCode, incUpper, isColdOrder, data.pricingRates);
     const insTerm =
       incUpper === 'CIF' || incUpper === 'CIP'
         ? buildCombinedInsuranceClauseEng(
-            insParsed.baseCode === 'INS-NONE' ? (incUpper === 'CIP' ? 'INS-ICC-A' : 'INS-ICC-C') : insParsed.baseCode,
+            effInsBase,
             insParsed.addonCodes,
             incUpper,
             data.pricingRates
@@ -761,7 +771,16 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     const words = numberToEnglishWordsUsd(sellingVal);
     const totalNw = toNum(ctx.order?.nw_confirmed_kgs) || toNum(ctx.inq?.net_weight_kgs) || 0;
     const avgUnit = totalNw > 0 ? `$${fmtDecimal(subtotalAmt / totalNw, 3)}` : fieldValues.UNIT_PRICE || '$0.000';
-    const validUntil = computeValidUntilDate(validityDays);
+    const rawBookingDate = String(ctx.prop?.booking_date || '').trim().slice(0, 10);
+    const quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(rawBookingDate)
+      ? rawBookingDate
+      : new Date().toISOString().slice(0, 10);
+    const validUntil = (() => {
+      const base = new Date(`${quoteDate}T00:00:00`);
+      if (Number.isNaN(base.getTime())) return computeValidUntilDate(validityDays);
+      base.setDate(base.getDate() + Math.max(7, Math.min(15, validityDays)));
+      return base.toISOString().slice(0, 10);
+    })();
     const validityText = `${validityDays} days (valid until ${validUntil})`;
 
     const itemTarget = target.kind === 'QUOTATION' ? subtotalAmt : sellingVal;
@@ -807,6 +826,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       pol,
       pod,
       incPlace,
+      tradeTermDisplay,
+      quoteDate,
       validUntil,
       allocated,
       patch: {
@@ -1024,13 +1045,14 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         </div>
 
         {target.kind === 'QUOTATION' && !isInternalCostingView && allowQuickAdjust && ctx.prop && (
-          <div className="px-4 py-2.5 bg-[#07281c] border-b border-[#186635] flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 font-bold text-[#f4d98a]">
-                <SlidersHorizontal className="w-3.5 h-3.5" /> Điều chỉnh Sales:
+          <div className="px-3 py-1.5 bg-[#07281c] border-b border-[#186635] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 font-bold text-[#f4d98a] shrink-0">
+                <SlidersHorizontal className="w-3 h-3" /> Sales:
               </span>
               <select
                 value={adjIncoterm}
+                title={INCOTERMS_2020_MATRIX.find((r) => r.code === adjIncoterm)?.fullName || adjIncoterm}
                 onChange={(e) => {
                   const nextInc = e.target.value;
                   const nextPrice = computeSellingPriceScaled(ctx.prop, ctx.extraMeta, nextInc);
@@ -1047,19 +1069,19 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   );
                   void applyBatchFieldsAndRerender(patch, nextItemsRows);
                 }}
-                className="px-2 py-1 rounded-lg bg-[#0f4a33] border border-[#f4d98a]/60 text-[#fff5d6] font-mono font-bold text-xs"
+                className="px-2 py-0.5 rounded bg-[#0f4a33] border border-[#f4d98a]/60 text-[#fff5d6] font-mono font-bold text-[11px]"
               >
                 {INCOTERMS_2020_MATRIX.map((r) => (
-                  <option key={r.code} value={r.code}>{r.code} — {r.fullName}</option>
+                  <option key={r.code} value={r.code}>{r.code}</option>
                 ))}
               </select>
 
               <div className="flex items-center gap-1">
-                <span className="text-[#9bccb8]">Giá chào:</span>
+                <span className="text-[#9bccb8]">Giá:</span>
                 <input
                   type="text"
                   inputMode="decimal"
-                  placeholder="VD: 2,160.00"
+                  placeholder="2,160.00"
                   value={adjPrice}
                   onChange={(e) => {
                     setAdjPrice(e.target.value);
@@ -1077,12 +1099,12 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                       void applyBatchFieldsAndRerender(patch, nextItemsRows);
                     }
                   }}
-                  className="w-24 px-2 py-1 rounded-lg bg-[#d7eee4] text-[#07281c] font-mono font-bold text-xs"
+                  className="w-20 px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#07281c] font-mono font-bold text-[11px]"
                 />
               </div>
 
               <div className="flex items-center gap-1">
-                <span className="text-[#9bccb8]">Hiệu lực:</span>
+                <span className="text-[#9bccb8]">HL:</span>
                 <select
                   value={adjValidityDays}
                   onChange={(e) => {
@@ -1100,16 +1122,16 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     );
                     void applyBatchFieldsAndRerender(patch, nextItemsRows);
                   }}
-                  className="px-2 py-1 rounded-lg bg-[#0f4a33] border border-[#186635] text-[#fff5d6] font-bold text-xs"
+                  className="px-1.5 py-0.5 rounded bg-[#0f4a33] border border-[#186635] text-[#fff5d6] font-bold text-[11px]"
                 >
                   {VALIDITY_DAY_OPTIONS.map((d) => (
-                    <option key={d} value={d}>{d} ngày</option>
+                    <option key={d} value={d}>{d}d</option>
                   ))}
                 </select>
               </div>
 
               <div className="flex items-center gap-1">
-                <span className="text-[#9bccb8]">Thanh toán:</span>
+                <span className="text-[#9bccb8]">TT:</span>
                 <select
                   value={adjPaymentTerm}
                   onChange={(e) => {
@@ -1127,7 +1149,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     );
                     void applyBatchFieldsAndRerender(patch, nextItemsRows);
                   }}
-                  className="px-2 py-1 rounded-lg bg-[#0f4a33] border border-[#186635] text-[#fff5d6] text-xs font-semibold max-w-[210px]"
+                  className="px-1.5 py-0.5 rounded bg-[#0f4a33] border border-[#186635] text-[#fff5d6] text-[11px] font-semibold max-w-[165px]"
                 >
                   {!paymentTermOptions.includes(adjPaymentTerm) && adjPaymentTerm && (
                     <option value={adjPaymentTerm}>{adjPaymentTerm}</option>
@@ -1138,12 +1160,12 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </select>
               </div>
 
-              <span className="text-[11px] text-[#9bccb8]">
-                Giá sàn ({adjIncoterm}): <strong className="text-[#f4d98a] font-mono">{fmtUSD(floorForSelectedInc)}</strong>
+              <span className="text-[10.5px] text-[#9bccb8] whitespace-nowrap">
+                Sàn ({adjIncoterm}): <strong className="text-[#f4d98a] font-mono">{fmtUSD(floorForSelectedInc)}</strong>
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               {isBelowFloor ? (
                 <button
                   type="button"
@@ -1158,10 +1180,10 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                       setBusy(false);
                     }
                   }}
-                  className="px-3 py-1 rounded-lg bg-[#8c3b3b] hover:bg-[#6e2b2b] text-white font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-0.5 rounded bg-[#8c3b3b] hover:bg-[#6e2b2b] text-white font-bold flex items-center gap-1 cursor-pointer text-[11px]"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>Dưới sàn — Gửi XNK Tính lại</span>
+                  <AlertTriangle className="w-3 h-3" />
+                  <span>Dưới sàn — Gửi XNK</span>
                 </button>
               ) : (
                 <button
@@ -1186,9 +1208,9 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                       setBusy(false);
                     }
                   }}
-                  className="px-3 py-1 rounded-lg bg-[#16977f] hover:bg-[#0f4a33] text-white font-bold cursor-pointer"
+                  className="px-2.5 py-0.5 rounded bg-[#16977f] hover:bg-[#0f4a33] text-white font-bold cursor-pointer text-[11px]"
                 >
-                  Lưu điều chỉnh lên Báo giá
+                  Lưu điều chỉnh
                 </button>
               )}
             </div>
@@ -1276,22 +1298,73 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
             {isInternalCostingView ? (
               (() => {
-                const oceanFreightCost = Math.max(
-                  0,
+                const recInc = String(ctx.prop?.recommended_incoterm || 'CIF').trim().toUpperCase();
+                const isExwInc = recInc === 'EXW';
+                const isOriginInc = ['FCA', 'FAS', 'FOB'].includes(recInc);
+                const totalFreightLocalVal = toNum(ctx.prop?.total_freight_local);
+                const rawOcean =
                   ctx.extraMeta?.cfr_price && ctx.extraMeta?.fob_price
-                    ? ctx.extraMeta.cfr_price - ctx.extraMeta.fob_price
-                    : toNum(ctx.extraMeta?.fwd_ocean)
-                );
-                const exportLocalCustomsCost = Math.max(
-                  0,
-                  toNum(ctx.prop?.total_freight_local) - oceanFreightCost
-                );
-                const insAndDestCost =
-                  toNum(ctx.prop?.insurance_cost) +
-                  toNum(ctx.extraMeta?.dest_extra) +
-                  toNum(ctx.extraMeta?.import_duty_usd);
+                    ? Math.max(0, ctx.extraMeta.cfr_price - ctx.extraMeta.fob_price)
+                    : toNum(ctx.extraMeta?.fwd_ocean);
+                const oceanFreightCost =
+                  isExwInc || isOriginInc
+                    ? 0
+                    : Math.round(Math.min(totalFreightLocalVal, Math.max(0, rawOcean)) * 100) / 100;
+                const exportLocalCustomsCost = isExwInc
+                  ? 0
+                  : Math.max(0, Math.round((totalFreightLocalVal - oceanFreightCost) * 100) / 100);
+                const goodsCostVal = toNum(ctx.prop?.goods_cost);
+                const packingCostVal = toNum(ctx.prop?.packing_pallet_cost);
+                const insCostVal = toNum(ctx.prop?.insurance_cost);
+                const destAndDutyVal = toNum(ctx.extraMeta?.dest_extra) + toNum(ctx.extraMeta?.import_duty_usd);
+                const insAndDestCost = Math.round((insCostVal + destAndDutyVal) * 100) / 100;
+                const totalInputCostVal =
+                  Math.round((goodsCostVal + packingCostVal + exportLocalCustomsCost + oceanFreightCost + insAndDestCost) * 100) / 100;
+                const finalSellingVal = toNum(ctx.prop?.final_selling_price);
+                const expectedMarginUsd = Math.round((finalSellingVal - totalInputCostVal) * 100) / 100;
+                const effectiveMarginPct =
+                  totalInputCostVal > 0
+                    ? Math.round((expectedMarginUsd / totalInputCostVal) * 1000) / 10
+                    : toNum(ctx.extraMeta?.margin_pct);
+
+                const execMode = String(ctx.extraMeta?.freight_exec_option || 'SELF').toUpperCase();
+                const execModeLabel =
+                  execMode === 'FWD_ALL'
+                    ? '3. Thuê FWD trọn gói (FWD)'
+                    : execMode === 'HYBRID'
+                    ? '2. Kết hợp tối ưu (HYBRID)'
+                    : '1. Công ty Tự làm (SELF)';
+                const fwdOceanVal = toNum(ctx.extraMeta?.fwd_ocean);
+                const fwdTruckVal = toNum(ctx.extraMeta?.fwd_trucking);
+                const fwdCustomsVal = toNum(ctx.extraMeta?.fwd_customs);
+                const fwdPermitsVal = toNum(ctx.extraMeta?.fwd_permits);
+                const fwdTotalVal = Math.round((fwdOceanVal + fwdTruckVal + fwdCustomsVal + fwdPermitsVal) * 100) / 100;
+                const selfTruckVal = toNum(ctx.extraMeta?.self_trucking);
+                const activeInternalLogCost =
+                  toNum(ctx.extraMeta?.internal_cost_usd) > 0
+                    ? toNum(ctx.extraMeta?.internal_cost_usd)
+                    : Math.round((exportLocalCustomsCost + oceanFreightCost) * 100) / 100;
+                const activeBuyerCharge =
+                  toNum(ctx.extraMeta?.buyer_charge_usd) > 0
+                    ? toNum(ctx.extraMeta?.buyer_charge_usd)
+                    : totalFreightLocalVal;
+                const freightSpreadUsd = Math.round((activeBuyerCharge - activeInternalLogCost) * 100) / 100;
+
+                const contTypeStr = String(ctx.prop?.container_type || '').trim();
+                const contQtyNum = toNum(ctx.prop?.container_qty);
+                const containerDisplay = !contTypeStr
+                  ? '-'
+                  : contTypeStr.toUpperCase().includes('LCL')
+                  ? contTypeStr
+                  : /\d+\s*x\s*/i.test(contTypeStr)
+                  ? contTypeStr
+                  : contQtyNum > 0
+                  ? `${contQtyNum} x ${contTypeStr}`
+                  : contTypeStr;
+
                 const rateExpiry = ctx.sch?.expiry_date || '';
                 const isRateExpired = Boolean(rateExpiry && rateExpiry < new Date().toISOString().slice(0, 10));
+                const floorVal = toNum(ctx.extraMeta?.floor_price_usd) || computeFloorPriceScaled(ctx.prop, ctx.extraMeta, recInc);
                 return (
                   <div className="p-3 sm:p-4 flex-1">
                     <div
@@ -1310,7 +1383,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                       >
                         <div
                           ref={internalSheetRef}
-                          className="bg-white text-[#0b2418] rounded-xl shadow-xl border-2 border-[#186635] p-6 space-y-5 text-xs"
+                          className="bg-white text-[#0b2418] rounded-xl shadow-xl border-2 border-[#186635] p-6 space-y-4 text-xs"
                         >
                           <div className="flex items-start justify-between border-b-2 border-[#0f4a33] pb-3">
                             <div>
@@ -1339,16 +1412,16 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                             <div className="rounded-lg bg-[#f4fbf7] border border-[#186635]/40 p-2.5">
                               <div className="text-[10px] uppercase font-bold text-[#0f4a33]">Incoterm XNK Khuyến nghị</div>
                               <div className="text-base font-black font-mono text-[#07281c] mt-0.5">
-                                {ctx.prop?.recommended_incoterm || 'CIF'}
+                                {recInc}
                               </div>
                               <div className="text-[10.5px] text-slate-600">
-                                Giá chào đề xuất: <strong className="font-mono text-[#0f4a33]">{fmtUSD(ctx.prop?.final_selling_price || 0)}</strong>
+                                Giá chào đề xuất: <strong className="font-mono text-[#0f4a33]">{fmtUSD(finalSellingVal)}</strong>
                               </div>
                             </div>
                             <div className="rounded-lg bg-[#fff5d6] border border-[#d4a017]/60 p-2.5">
-                              <div className="text-[10px] uppercase font-bold text-[#8c3b3b]">Giá Sàn Tối Thiểu (Khóa cứng)</div>
+                              <div className="text-[10px] uppercase font-bold text-[#8c3b3b]">Giá Sàn Tối Thiểu ({recInc})</div>
                               <div className="text-base font-black font-mono text-[#8c3b3b] mt-0.5">
-                                {fmtUSD(ctx.extraMeta?.floor_price_usd || 0)}
+                                {fmtUSD(floorVal)}
                               </div>
                               <div className="text-[10.5px] text-slate-700">
                                 Sales không được báo thấp hơn mức sàn này
@@ -1372,7 +1445,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                               <div><strong>Lịch tàu:</strong> {ctx.prop?.schedule_id || '-'} · {ctx.sch?.vessel || '-'}</div>
                             </div>
                             <div>
-                              <div><strong>Container:</strong> {ctx.prop?.container_type || '-'} ({ctx.prop?.container_qty || 0} cont)</div>
+                              <div><strong>Container:</strong> {containerDisplay}</div>
                               <div><strong>Đóng gói:</strong> {fmtNumber(ctx.prop?.total_cartons || 0)} thùng · {fmtNumber(ctx.prop?.total_pallets || 0)} pallet · {fmtNumber(ctx.prop?.total_cbm || 0)} CBM</div>
                               <div><strong>Khối lượng:</strong> NW {fmtNumber(ctx.inq?.net_weight_kgs || 0)} KG · GW {fmtNumber(ctx.prop?.total_gross_weight || 0)} KG</div>
                             </div>
@@ -1393,88 +1466,134 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                               <tbody>
                                 <tr>
                                   <td className="p-2 border border-slate-300 font-semibold">Nhóm 1 · Giá vốn hàng hóa (Base Goods Cost)</td>
-                                  <td className="p-2 border border-slate-300 text-right font-mono font-bold">{fmtUSD(ctx.prop?.goods_cost || 0)}</td>
+                                  <td className="p-2 border border-slate-300 text-right font-mono font-bold">{fmtUSD(goodsCostVal)}</td>
                                   <td className="p-2 border border-slate-300">Phân bổ ẩn vào Đơn giá FOB trên Báo giá khách</td>
                                 </tr>
                                 <tr className="bg-slate-50">
                                   <td className="p-2 border border-slate-300 font-semibold">Nhóm 2 · Chi phí Bao bì &amp; Pallet (Packing + Pallet)</td>
-                                  <td className="p-2 border border-slate-300 text-right font-mono">{fmtUSD(ctx.prop?.packing_pallet_cost || 0)}</td>
+                                  <td className="p-2 border border-slate-300 text-right font-mono">{fmtUSD(packingCostVal)}</td>
                                   <td className="p-2 border border-slate-300">Phí Pallet ISPM-15: {fmtUSD(ctx.prop?.pallet_fee || 0)}</td>
                                 </tr>
                                 <tr>
                                   <td className="p-2 border border-slate-300 font-semibold">Nhóm 3 · Nội địa, Trucking, Local Charges &amp; Hải quan XK</td>
                                   <td className="p-2 border border-slate-300 text-right font-mono">{fmtUSD(exportLocalCustomsCost)}</td>
-                                  <td className="p-2 border border-slate-300">Phương án thực hiện: {ctx.extraMeta?.freight_exec_option || 'SELF'} (ẩn vào FOB)</td>
+                                  <td className="p-2 border border-slate-300">Phương án: {execModeLabel} (ẩn vào FOB)</td>
                                 </tr>
                                 <tr className="bg-slate-50">
-                                  <td className="p-2 border border-slate-300 font-semibold">Nhóm 4 · Cước biển Quốc tế (Ocean Freight)</td>
+                                  <td className="p-2 border border-slate-300 font-semibold">Nhóm 4 · Cước biển Quốc tế (Ocean Freight + Phụ phí)</td>
                                   <td className="p-2 border border-slate-300 text-right font-mono">{fmtUSD(oceanFreightCost)}</td>
-                                  <td className="p-2 border border-slate-300">Hạn cước: {rateExpiry || 'Theo báo giá hãng tàu'}</td>
+                                  <td className="p-2 border border-slate-300">
+                                    {isExwInc || isOriginInc
+                                      ? `Người mua chịu cước (${recInc})`
+                                      : `Hạn cước: ${rateExpiry || 'Theo báo giá hãng tàu'}`}
+                                  </td>
                                 </tr>
                                 <tr>
                                   <td className="p-2 border border-slate-300 font-semibold">Nhóm 5 · Bảo hiểm hàng hải ({ctx.prop?.insurance_code || 'INS-NONE'}) &amp; Phí đầu đến</td>
                                   <td className="p-2 border border-slate-300 text-right font-mono">{fmtUSD(insAndDestCost)}</td>
-                                  <td className="p-2 border border-slate-300">BH: {fmtUSD(ctx.prop?.insurance_cost || 0)} · Đích/Thuế: {fmtUSD(toNum(ctx.extraMeta?.dest_extra) + toNum(ctx.extraMeta?.import_duty_usd))}</td>
+                                  <td className="p-2 border border-slate-300">BH: {fmtUSD(insCostVal)} · Đích/Thuế: {fmtUSD(destAndDutyVal)}</td>
+                                </tr>
+                                <tr className="bg-slate-100 font-bold">
+                                  <td className="p-2 border border-slate-300">= Tổng chi phí đầu vào (5 nhóm chi phí)</td>
+                                  <td className="p-2 border border-slate-300 text-right font-mono">{fmtUSD(totalInputCostVal)}</td>
+                                  <td className="p-2 border border-slate-300 font-normal">Cơ sở tính biên lợi nhuận &amp; đối chiếu giá bán</td>
                                 </tr>
                                 <tr className="bg-slate-50">
                                   <td className="p-2 border border-slate-300 font-semibold">Biên lợi nhuận mục tiêu / tối thiểu</td>
                                   <td className="p-2 border border-slate-300 text-right font-mono font-bold text-[#0f4a33]">
-                                    {fmtDecimal(ctx.extraMeta?.margin_pct || 0, 1)}% (Min {fmtDecimal(ctx.extraMeta?.min_margin_pct || 0, 1)}%)
+                                    {fmtDecimal(ctx.extraMeta?.margin_pct || effectiveMarginPct, 1)}% (Min {fmtDecimal(ctx.extraMeta?.min_margin_pct || 0, 1)}%)
                                   </td>
-                                  <td className="p-2 border border-slate-300">Lợi nhuận nội bộ dự kiến: {fmtUSD(ctx.extraMeta?.internal_profit_usd || 0)}</td>
+                                  <td className="p-2 border border-slate-300">
+                                    Lợi nhuận nội bộ dự kiến: <strong className="font-mono text-[#0f4a33]">{fmtUSD(expectedMarginUsd)}</strong>
+                                    {freightSpreadUsd !== 0 ? ` · Chênh lệch cước: ${fmtUSD(freightSpreadUsd)}` : ''}
+                                  </td>
                                 </tr>
                                 <tr className="bg-[#fff5d6]">
-                                  <td className="p-2 border border-slate-300 font-extrabold">Giá sàn tối thiểu (Floor Price — Locked)</td>
-                                  <td className="p-2 border border-slate-300 text-right font-mono font-extrabold text-[#8c3b3b]">{fmtUSD(ctx.extraMeta?.floor_price_usd || 0)}</td>
+                                  <td className="p-2 border border-slate-300 font-extrabold">Giá sàn tối thiểu ({recInc} — Floor Locked)</td>
+                                  <td className="p-2 border border-slate-300 text-right font-mono font-extrabold text-[#8c3b3b]">{fmtUSD(floorVal)}</td>
                                   <td className="p-2 border border-slate-300">Sales không được chào thấp hơn mức sàn</td>
                                 </tr>
                                 <tr className="bg-[#d7eee4]">
-                                  <td className="p-2 border border-slate-300 font-extrabold">Giá chào đề xuất ({ctx.prop?.recommended_incoterm || 'CIF'})</td>
-                                  <td className="p-2 border border-slate-300 text-right font-mono font-extrabold text-[#0f4a33]">{fmtUSD(ctx.prop?.final_selling_price || 0)}</td>
+                                  <td className="p-2 border border-slate-300 font-extrabold">Giá chào đề xuất ({recInc})</td>
+                                  <td className="p-2 border border-slate-300 text-right font-mono font-extrabold text-[#0f4a33]">{fmtUSD(finalSellingVal)}</td>
                                   <td className="p-2 border border-slate-300">Khớp tổng thanh toán trên TMP_QUOTATION_01</td>
                                 </tr>
                               </tbody>
                             </table>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-4">
-                            <div>
+                          <div className="grid grid-cols-2 gap-4 items-stretch">
+                            <div className="flex flex-col">
                               <h4 className="font-extrabold text-[#0f4a33] uppercase text-[11px] mb-1.5">
                                 2. So sánh Phương án Thực hiện (Self vs. Hybrid vs. FWD)
                               </h4>
-                              <table className="w-full border-collapse text-xs">
+                              <table className="w-full border-collapse text-xs flex-1">
+                                <thead>
+                                  <tr className="bg-[#0f4a33] text-[#fff5d6]">
+                                    <th className="p-1.5 text-left border border-[#186635]">Hạng mục thực hiện</th>
+                                    <th className="p-1.5 text-right border border-[#186635]">Giá trị (USD)</th>
+                                  </tr>
+                                </thead>
                                 <tbody>
+                                  <tr className="bg-[#f4fbf7]">
+                                    <td className="p-1.5 border border-slate-300 font-semibold">Phương án áp dụng</td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-mono font-bold text-[#0f4a33]">
+                                      {execModeLabel}
+                                    </td>
+                                  </tr>
                                   <tr>
-                                    <td className="p-1.5 border border-slate-300">Phương án đang chọn</td>
-                                    <td className="p-1.5 border border-slate-300 text-right font-mono font-bold">{ctx.extraMeta?.freight_exec_option || 'SELF'}</td>
+                                    <td className="p-1.5 border border-slate-300">
+                                      Đầu xuất (Trucking{selfTruckVal > 0 ? ` ${fmtUSD(selfTruckVal)}` : ''} + Local + HQ/GP)
+                                    </td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-mono">
+                                      {fmtUSD(exportLocalCustomsCost)}
+                                    </td>
                                   </tr>
                                   <tr className="bg-slate-50">
-                                    <td className="p-1.5 border border-slate-300">Trucking tự chạy (Self)</td>
-                                    <td className="p-1.5 border border-slate-300 text-right font-mono">{fmtUSD(ctx.extraMeta?.self_trucking || 0)}</td>
+                                    <td className="p-1.5 border border-slate-300">Cước biển Quốc tế &amp; Phụ phí</td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-mono">
+                                      {fmtUSD(oceanFreightCost)}
+                                    </td>
                                   </tr>
                                   <tr>
-                                    <td className="p-1.5 border border-slate-300">FWD Ocean / Trucking</td>
-                                    <td className="p-1.5 border border-slate-300 text-right font-mono">{fmtUSD(ctx.extraMeta?.fwd_ocean || 0)} / {fmtUSD(ctx.extraMeta?.fwd_trucking || 0)}</td>
+                                    <td className="p-1.5 border border-slate-300">
+                                      Báo giá FWD (Ocean / Truck / HQ / GP)
+                                    </td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-mono text-[11px]">
+                                      {fwdTotalVal > 0
+                                        ? `${fmtUSD(fwdOceanVal)} / ${fmtUSD(fwdTruckVal)} / ${fmtUSD(fwdCustomsVal + fwdPermitsVal)}`
+                                        : 'Tự làm (không thuê FWD)'}
+                                    </td>
                                   </tr>
                                   <tr className="bg-slate-50">
-                                    <td className="p-1.5 border border-slate-300">FWD Hải quan / Giấy phép</td>
-                                    <td className="p-1.5 border border-slate-300 text-right font-mono">{fmtUSD(ctx.extraMeta?.fwd_customs || 0)} / {fmtUSD(ctx.extraMeta?.fwd_permits || 0)}</td>
+                                    <td className="p-1.5 border border-slate-300">Bảo hiểm &amp; Phí đầu đến</td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-mono">
+                                      {fmtUSD(insAndDestCost)}
+                                    </td>
                                   </tr>
                                   <tr>
-                                    <td className="p-1.5 border border-slate-300 font-bold">Tổng chi phí nội bộ / Thu khách</td>
+                                    <td className="p-1.5 border border-slate-300 font-semibold">Tổng Logistics nội bộ (Cost)</td>
                                     <td className="p-1.5 border border-slate-300 text-right font-mono font-bold">
-                                      {fmtUSD(ctx.extraMeta?.internal_cost_usd || 0)} / {fmtUSD(ctx.extraMeta?.buyer_charge_usd || 0)}
+                                      {fmtUSD(activeInternalLogCost)}
+                                    </td>
+                                  </tr>
+                                  <tr className="bg-[#d7eee4]">
+                                    <td className="p-1.5 border border-slate-300 font-bold">
+                                      Thu Logistics trên BG / Spread
+                                    </td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-mono font-bold text-[#0f4a33]">
+                                      {fmtUSD(activeBuyerCharge)} ({freightSpreadUsd >= 0 ? '+' : ''}{fmtUSD(freightSpreadUsd)})
                                     </td>
                                   </tr>
                                 </tbody>
                               </table>
                             </div>
 
-                            <div>
+                            <div className="flex flex-col">
                               <h4 className="font-extrabold text-[#0f4a33] uppercase text-[11px] mb-1.5">
                                 3. Bảng so sánh Incoterms 2020 (Giá chào vs. Giá sàn)
                               </h4>
-                              <table className="w-full border-collapse text-xs">
+                              <table className="w-full border-collapse text-xs flex-1">
                                 <thead>
                                   <tr className="bg-[#0f4a33] text-[#fff5d6]">
                                     <th className="p-1.5 text-left border border-[#186635]">Incoterm</th>
@@ -1484,7 +1603,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                                 </thead>
                                 <tbody>
                                   {['EXW', 'FOB', 'CFR', 'CIF', 'CIP', 'DAP', 'DDP'].map((code) => (
-                                    <tr key={code} className={code === ctx.prop?.recommended_incoterm ? 'bg-[#fff5d6] font-bold' : ''}>
+                                    <tr key={code} className={code === recInc ? 'bg-[#fff5d6] font-bold' : ''}>
                                       <td className="p-1.5 border border-slate-300 font-mono font-bold">{code}</td>
                                       <td className="p-1.5 border border-slate-300 text-right font-mono">{fmtUSD(computeFloorPriceScaled(ctx.prop, ctx.extraMeta, code))}</td>
                                       <td className="p-1.5 border border-slate-300 text-right font-mono">{fmtUSD(computeSellingPriceScaled(ctx.prop, ctx.extraMeta, code))}</td>
@@ -1551,7 +1670,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                             </div>
                             <div>
                               <span className="text-slate-500">Date:</span>{' '}
-                              <strong className="font-mono">{new Date().toISOString().slice(0, 10)}</strong>
+                              <strong className="font-mono">{liveQuotationBreakdown.quoteDate}</strong>
                             </div>
                             <div>
                               <span className="text-slate-500">Valid Until:</span>{' '}
@@ -1588,8 +1707,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                           </div>
                           <div className="text-[11px]">
                             <strong>Trade Term:</strong>{' '}
-                            <span className="font-mono font-bold text-[#0f4a33]">
-                              {adjIncoterm.toUpperCase()} {liveQuotationBreakdown.incPlace} (Incoterms 2020)
+                            <span className="font-semibold text-[#0f4a33]">
+                              {liveQuotationBreakdown.tradeTermDisplay}
                             </span>
                           </div>
                           <div className="text-[11px]">
@@ -1600,8 +1719,17 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                           </div>
                           <div className="text-[11px]">
                             <strong>Container / ETD:</strong>{' '}
-                            {ctx.prop?.container_type || 'Standard'} ({ctx.prop?.container_qty || 1}x)
-                            {ctx.sch?.etd ? ` · Est. ETD: ${ctx.sch.etd}` : ''}
+                            {(() => {
+                              const ct = String(ctx.prop?.container_type || 'Standard').trim();
+                              const qty = toNum(ctx.prop?.container_qty) || 1;
+                              const ctFmt = ct.toUpperCase().includes('LCL') || /\d+\s*x\s*/i.test(ct) ? ct : `${qty} x ${ct}`;
+                              const etdStr = ctx.sch?.etd && ctx.sch.etd >= liveQuotationBreakdown.quoteDate
+                                ? ctx.sch.etd
+                                : ctx.sch?.etd
+                                ? `${ctx.sch.etd} (TBC)`
+                                : '';
+                              return `${ctFmt}${etdStr ? ` · Est. ETD: ${etdStr}` : ''}`;
+                            })()}
                           </div>
                         </div>
                       </div>

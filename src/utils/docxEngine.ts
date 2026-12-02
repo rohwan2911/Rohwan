@@ -31,9 +31,11 @@ import {
   fmtUSD,
   formatCurrency,
   INCOTERMS_2020_MATRIX,
+  isReeferProduct,
   normalizePlainText,
   parseInsuranceCodeString,
   parseOrderItems,
+  resolveEffectiveInsuranceBaseCode,
   resolvePackingSpec,
   solveOptimalContainerMix,
   suggestCoFormCode,
@@ -789,10 +791,15 @@ export function buildTemplateFieldContext(
       );
 
   const insParsed = parseInsuranceCodeString(prop?.insurance_code || 'INS-NONE', pricingRates);
+  const isColdDoc =
+    String(prop?.container_type || '').toUpperCase().includes('RF') ||
+    String(prop?.container_type || '').toUpperCase().includes('RH') ||
+    items.some((it) => isReeferProduct(products.find((p) => p.sku_code.toLowerCase() === it.sku.toLowerCase()), it.name));
+  const effInsBaseCode = resolveEffectiveInsuranceBaseCode(insParsed.baseCode, incoterm, isColdDoc, pricingRates);
   const insTerm =
     incoterm === 'CIF' || incoterm === 'CIP'
       ? buildCombinedInsuranceClauseEng(
-          insParsed.baseCode === 'INS-NONE' ? (incoterm === 'CIP' ? 'INS-ICC-A' : 'INS-ICC-C') : insParsed.baseCode,
+          effInsBaseCode,
           insParsed.addonCodes,
           incoterm,
           pricingRates

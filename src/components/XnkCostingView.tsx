@@ -43,6 +43,7 @@ import {
   computeLocalChargesForMix,
   computeOrderPalletSummary,
   computeScheduleOceanAndMissing,
+  resolveEffectiveInsuranceBaseCode,
   deduplicatePortName,
   fmtDecimal,
   fmtNumber,
@@ -490,15 +491,25 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     setProposedIncoterms(initTerms);
     setRecIncoterm(desired);
     const rule = INCOTERMS_2020_MATRIX.find((r) => r.code === desired);
+    const isColdOrder =
+      nextQ20rf + nextQ40rf + nextQ40rh > 0 ||
+      parsed.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
     if (rule) {
       setIncludeFreight(rule.includeFreight);
       setIncludeInsurance(rule.includeIns);
       if (existingProp?.insurance_code) {
         const parsedIns = parseInsuranceCodeString(existingProp.insurance_code, data.pricingRates);
-        setInsBaseCode(parsedIns.baseCode);
-        setInsAddons(parsedIns.addonCodes);
+        const effBase = rule.includeIns
+          ? resolveEffectiveInsuranceBaseCode(parsedIns.baseCode, desired, isColdOrder, data.pricingRates)
+          : 'INS-NONE';
+        setInsBaseCode(effBase);
+        setInsAddons(effBase === 'INS-NONE' ? [] : parsedIns.addonCodes);
       } else {
-        setInsBaseCode(rule.includeIns ? (desired === 'CIP' ? 'INS-ICC-A' : 'INS-ICC-C') : 'INS-NONE');
+        setInsBaseCode(
+          rule.includeIns
+            ? resolveEffectiveInsuranceBaseCode('INS-NONE', desired, isColdOrder, data.pricingRates)
+            : 'INS-NONE'
+        );
         setInsAddons([]);
       }
     }
@@ -886,6 +897,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     const insCif = computeInsurancePremiumExact(cfrSell, cifRatePct);
     const insCip = computeInsurancePremiumExact(cfrSell, cipRatePct);
     const cifSell = Math.round((cfrSell + insCif) * 100) / 100;
+    const cipSell = Math.round((cfrSell + insCip) * 100) / 100;
 
     const isExw = recIncoterm === 'EXW';
     const isFobGroup = recIncoterm === 'FCA' || recIncoterm === 'FAS' || recIncoterm === 'FOB';
@@ -966,6 +978,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       fobSell,
       cfrSell,
       cifSell,
+      cipSell,
       effSelfTruckVal,
       selfOceanTotal,
       selfTotal,
@@ -985,6 +998,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
 
   const applyIncotermToKhung4 = (code: string) => {
     setRecIncoterm(code);
+    setManualFloorPrice('');
     const rule = INCOTERMS_2020_MATRIX.find((r) => r.code === code);
     const isCold = mix.reefer > 0 || itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
     if (rule) {
@@ -995,16 +1009,11 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
         setInsBaseCode('INS-NONE');
         setInsAddons([]);
       } else {
-        if (isCold && insuranceCatalog.byCode['INS-FRZ-A']) {
-          setInsBaseCode('INS-FRZ-A');
-          setInsAddons([]);
-        } else if (code === 'CIP') {
-          setInsBaseCode('INS-ICC-A');
-          setInsAddons([]);
-        } else {
-          setInsBaseCode('INS-ICC-C');
-          setInsAddons(insuranceCatalog.byCode['INS-EXT-SWH'] ? ['INS-EXT-SWH'] : []);
-        }
+        const defaultCode = resolveEffectiveInsuranceBaseCode('INS-NONE', code, isCold, data.pricingRates);
+        setInsBaseCode(defaultCode);
+        setInsAddons(
+          code === 'CIF' && !isCold && insuranceCatalog.byCode['INS-EXT-SWH'] ? ['INS-EXT-SWH'] : []
+        );
       }
     }
   };
@@ -2250,7 +2259,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               </div>
               <div className="flex flex-col justify-end h-full">
                 <label className="text-[11px] leading-tight font-bold mb-1.5 min-h-[26px] flex items-end">
-                  Giá Sàn Floor ($)
+                  Giá Sàn ({recIncoterm} · $)
                 </label>
                 <input
                   type="text"
@@ -2293,19 +2302,32 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               )}
             </div>
 
+            {/* Incoterms 2020 Freight Guardrail Warning for CFR/CIF/CPT/CIP with $0.00 ocean freight */}
+            {['CFR', 'CIF', 'CPT', 'CIP'].includes(recIncoterm) && (costing.effOcean + costing.effSurcharge) <= 0 && (
+              <div className="p-2.5 rounded-lg bg-[#fff5d6] border border-[#d4a017] text-[#8c3b3b] text-[11px] font-semibold flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#8c3b3b]" />
+                <span>
+                  Cảnh báo Incoterms 2020: Điều kiện <strong className="font-mono">{recIncoterm}</strong> yêu cầu Người bán chịu cước vận tải quốc tế nhưng cước biển hiện là <strong className="font-mono">$0.00</strong>. Vui lòng chọn lịch tàu ở Khung 2 hoặc nhập báo giá FWD.
+                </span>
+              </div>
+            )}
+
             {/* 2-Row Insurance Selector + Extension Checkboxes */}
             <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold text-[#07281c] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#0f4a33]" /> Bảo hiểm 110% · V = (C+F)×1.1 / (1-R) · R = {fmtDecimal(selectedInsRatePct, 2)}%
+                  <ShieldCheck className="w-4 h-4 text-[#0f4a33]" /> Bảo hiểm 110% ({recIncoterm}) · V = (C+F)×1.1 / (1-R) · Tỷ lệ R = {fmtDecimal(selectedInsRatePct, 2)}%
                 </span>
                 <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
                   <input type="checkbox" checked={includeInsurance} onChange={(e) => setIncludeInsurance(e.target.checked)} className="accent-[#0f4a33]" />
                   <span>Tính vào giá bán</span>
                 </label>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
                 <div className="sm:col-span-2">
+                  <label className="block text-[10.5px] font-bold text-[#0f4a33] mb-1">
+                    Gói Bảo hiểm cơ bản (Tỷ lệ phí R = {fmtDecimal(selectedInsRatePct, 2)}%)
+                  </label>
                   <SearchableCombo
                     value={insBaseCode}
                     onChange={(code) => {
@@ -2319,18 +2341,46 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   />
                 </div>
                 <div>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder={fmtDecimal(costing.effInsurance, 2)}
-                    value={manualInsurance !== '' ? manualInsurance : fmtDecimal(costing.effInsurance, 2)}
-                    onChange={(e) => setManualInsurance(e.target.value)}
-                    className="agri-input font-mono font-bold"
-                    title="Phí bảo hiểm thực tế (USD)"
-                  />
+                  <label className="block text-[10.5px] font-bold text-[#0f4a33] mb-1">
+                    Phí Bảo hiểm (USD)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono font-extrabold text-[#0f4a33]">
+                      $
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={fmtDecimal(costing.effInsurance, 2)}
+                      value={manualInsurance !== '' ? manualInsurance : fmtDecimal(costing.effInsurance, 2)}
+                      onChange={(e) => setManualInsurance(e.target.value)}
+                      className="agri-input font-mono font-bold pl-6"
+                      title="Số tiền phí bảo hiểm thực tế (USD)"
+                    />
+                  </div>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              {recIncoterm === 'CIP' && ['INS-NONE', 'INS-ICC-C', 'INS-ICC-B'].includes(insBaseCode) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#fff5d6] border border-[#d4a017] text-[10.5px] font-semibold text-[#8c3b3b]">
+                  <span>
+                    Incoterms 2020: Điều kiện <strong className="font-mono">CIP</strong> bắt buộc mức bảo hiểm tối thiểu <strong className="font-mono">ICC (A)</strong> (hoặc <strong className="font-mono">Frozen Food A</strong> cho hàng lạnh).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const isCold = mix.reefer > 0 || itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
+                      setInsBaseCode(resolveEffectiveInsuranceBaseCode('INS-NONE', 'CIP', isCold, data.pricingRates));
+                      setManualInsurance('');
+                      setIncludeInsurance(true);
+                    }}
+                    className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold cursor-pointer hover:brightness-110 shrink-0"
+                  >
+                    Chuyển sang ICC (A)
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10.5px] font-bold text-[#07281c]/75 mr-0.5">Điều khoản mở rộng:</span>
                 {insuranceCatalog.addons.map((a) => {
                   const checked = insAddons.includes(a.fee_code);
                   return (
@@ -2349,7 +2399,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   );
                 })}
               </div>
-              {insClauseEng && <div className="text-[11px] text-[#0f4a33] font-semibold">Điều khoản HĐ: {insClauseEng}</div>}
+              {insClauseEng && <div className="text-[11px] text-[#0f4a33] font-semibold">Điều khoản HĐ ({recIncoterm}): {insClauseEng}</div>}
             </div>
           </div>
 
@@ -2396,12 +2446,13 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               </div>
 
               <div className="border-t border-white/25 pt-2 flex justify-between text-base font-extrabold text-[#f4d98a]">
-                <span>= GIÁ BÁN ĐỀ XUẤT (USD):</span>
+                <span>= GIÁ BÁN ĐỀ XUẤT ({recIncoterm}):</span>
                 <span className="font-mono">{fmtUSD(costing.finalSelling)}</span>
               </div>
               <div className="flex justify-between text-[11px] text-[#9bccb8]">
-                <span>Đơn giá bình quân ($/KG):</span>
+                <span>Giá sàn ({recIncoterm}) · Bình quân ($/KG):</span>
                 <span className="font-mono font-bold text-white">
+                  {fmtUSD(costing.floorPrice)} ·{' '}
                   {selectedInq && selectedInq.net_weight_kgs > 0
                     ? `$${fmtDecimal(costing.finalSelling / selectedInq.net_weight_kgs, 3)} / KG`
                     : '$0.000 / KG'}
@@ -2409,11 +2460,33 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5 text-center text-[10.5px] font-mono">
-              <div className="p-1.5 rounded bg-white/10"><div className="text-[#9bccb8]">EXW</div><div className="font-bold">{fmtUSD(costing.exwSell)}</div></div>
-              <div className="p-1.5 rounded bg-white/10"><div className="text-[#9bccb8]">FOB</div><div className="font-bold">{fmtUSD(costing.fobSell)}</div></div>
-              <div className="p-1.5 rounded bg-white/10"><div className="text-[#9bccb8]">CFR</div><div className="font-bold">{fmtUSD(costing.cfrSell)}</div></div>
-              <div className="p-1.5 rounded bg-white/10"><div className="text-[#9bccb8]">CIF</div><div className="font-bold">{fmtUSD(costing.cifSell)}</div></div>
+            <div className="grid grid-cols-5 gap-1 text-center text-[10px] font-mono">
+              {(
+                [
+                  { code: 'EXW', val: costing.exwSell },
+                  { code: 'FOB', val: costing.fobSell },
+                  { code: 'CFR', val: costing.cfrSell },
+                  { code: 'CIF', val: costing.cifSell },
+                  { code: 'CIP', val: costing.cipSell },
+                ] as const
+              ).map((ref) => {
+                const isActive = recIncoterm === ref.code;
+                return (
+                  <button
+                    key={ref.code}
+                    type="button"
+                    onClick={() => applyIncotermToKhung4(ref.code)}
+                    className={`p-1.5 rounded transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#f4d98a]/25 border border-[#f4d98a] text-[#fff5d6]'
+                        : 'bg-white/10 border border-transparent hover:bg-white/15'
+                    }`}
+                  >
+                    <div className={isActive ? 'text-[#f4d98a] font-extrabold' : 'text-[#9bccb8]'}>{ref.code}</div>
+                    <div className="font-bold truncate">{fmtUSD(ref.val)}</div>
+                  </button>
+                );
+              })}
             </div>
 
             <input

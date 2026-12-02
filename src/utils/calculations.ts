@@ -1007,7 +1007,16 @@ export function getInsuranceCatalog(pricingRates: PricingRate[]): {
     const rate = code === 'INS-NONE' ? 0 : Math.max(0, toNum(r.standard_rate));
     const scope = String(r.scope_or_cont_type || base?.scope_or_cont_type || 'ALL');
     const vie = String(r.fee_name_vie || base?.fee_name_vie || code);
-    const isAddon = code.startsWith('INS-EXT') || scope.toUpperCase().includes('ADD') || vie.toLowerCase().includes('mở rộng');
+    const isStandaloneBase =
+      code === 'INS-NONE' ||
+      code.startsWith('INS-ICC-') ||
+      code.startsWith('INS-FRZ-') ||
+      (base !== undefined && !base.isAddon);
+    const isAddon =
+      !isStandaloneBase &&
+      (code.startsWith('INS-EXT') ||
+        scope.toUpperCase().includes('ADD') ||
+        vie.toLowerCase().includes('điều khoản mở rộng'));
     if (!map[code]) order.push(code);
     map[code] = {
       fee_code: code,
@@ -1047,6 +1056,43 @@ export function parseInsuranceCodeString(rawVal: string, pricingRates: PricingRa
   return { baseCode, addonCodes };
 }
 
+export function resolveEffectiveInsuranceBaseCode(
+  rawBaseCode: string,
+  incotermCode: string,
+  isColdCargo: boolean,
+  pricingRates: PricingRate[]
+): string {
+  const cat = getInsuranceCatalog(pricingRates);
+  const incUpper = String(incotermCode || '').trim().toUpperCase();
+  const baseUpper = String(rawBaseCode || 'INS-NONE').trim().toUpperCase();
+  if (incUpper === 'CIP') {
+    if (isColdCargo && cat.byCode['INS-FRZ-A']) {
+      return baseUpper === 'INS-FRZ-A' || baseUpper === 'INS-ICC-A' ? baseUpper : 'INS-FRZ-A';
+    }
+    if (!baseUpper || baseUpper === 'INS-NONE' || baseUpper === 'INS-ICC-C' || baseUpper === 'INS-ICC-B') {
+      return 'INS-ICC-A';
+    }
+    return baseUpper;
+  }
+  if (incUpper === 'CIF') {
+    if (!baseUpper || baseUpper === 'INS-NONE') {
+      return isColdCargo && cat.byCode['INS-FRZ-A'] ? 'INS-FRZ-A' : 'INS-ICC-C';
+    }
+    return baseUpper;
+  }
+  return baseUpper || 'INS-NONE';
+}
+
+export function formatTradeTermDisplay(incotermCode: string, place: string): string {
+  const inc = String(incotermCode || 'CIF').trim().toUpperCase();
+  let cleanPlace = String(place || '').trim();
+  // Strip any accidentally prepended Incoterm code or stray punctuation/dashes
+  const incRegex = new RegExp(`^${inc}\\s*[-–—:,]?\\s*`, 'i');
+  cleanPlace = cleanPlace.replace(incRegex, '').replace(/\s*\(Incoterms\s*2020\)\s*$/i, '').trim();
+  if (!cleanPlace) return `${inc} (Incoterms 2020)`;
+  return `${inc} ${cleanPlace} (Incoterms 2020)`;
+}
+
 export function buildCombinedInsuranceClauseEng(baseCode: string, addonCodes: string[], incotermCode: string, pricingRates: PricingRate[]): string {
   const cat = getInsuranceCatalog(pricingRates);
   const bCode = String(baseCode || 'INS-NONE').toUpperCase();
@@ -1055,8 +1101,13 @@ export function buildCombinedInsuranceClauseEng(baseCode: string, addonCodes: st
   let baseText = String(baseItem?.contract_text_eng || baseItem?.fee_name_vie || bCode)
     .replace(/\(\s*\+?\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
     .trim();
-  if (incotermCode.toUpperCase() === 'CIP' && /\b110%\s*CIF\b/i.test(baseText)) {
-    baseText = baseText.replace(/\b110%\s*CIF\b/gi, '110% CIP');
+  const incUpper = String(incotermCode || '').trim().toUpperCase();
+  if (incUpper === 'CIP') {
+    baseText = baseText.replace(/\b110%\s*CIF\b/gi, '110% CIP').replace(/\bCIF\b/gi, 'CIP');
+  } else if (incUpper === 'CIF') {
+    baseText = baseText.replace(/\b110%\s*CIP\b/gi, '110% CIF').replace(/\bCIP\b/gi, 'CIF');
+  } else if (incUpper && /\b110%\s*(CIF|CIP)\b/i.test(baseText)) {
+    baseText = baseText.replace(/\b110%\s*(CIF|CIP)\b/gi, `110% ${incUpper}`);
   }
   const addonTexts: string[] = [];
   addonCodes.forEach((ac) => {
