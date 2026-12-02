@@ -310,6 +310,15 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [includeInsurance, setIncludeInsurance] = useState(true);
   const [insBaseCode, setInsBaseCode] = useState('INS-ICC-A');
   const [insAddons, setInsAddons] = useState<string[]>([]);
+  const [insBaseRateOverrideStr, setInsBaseRateOverrideStr] = useState('');
+  const [insAddonRateOverrides, setInsAddonRateOverrides] = useState<Record<string, string>>({});
+  const [insurerName, setInsurerName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('green_agri_preferred_insurer') || 'Bảo Việt (Bao Viet Insurance)';
+    } catch {
+      return 'Bảo Việt (Bao Viet Insurance)';
+    }
+  });
   const [manualInsurance, setManualInsurance] = useState('');
   const [destExtraStr, setDestExtraStr] = useState('');
   const [importDutyStr, setImportDutyStr] = useState('');
@@ -687,12 +696,40 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const defaultTruckRate = useMemo(() => computeDomesticTruckingForMix(mix, data.pricingRates), [mix, data.pricingRates]);
   const customsSplit = useMemo(() => computeCustomsSplit(data.pricingRates), [data.pricingRates]);
 
+  const insurerOptions = useMemo(
+    () => [
+      { value: 'Bảo Việt (Bao Viet Insurance)', label: 'Bảo Việt (Bao Viet Insurance)', subLabel: 'Mặc định · Hàng hải VN' },
+      { value: 'PVI Insurance', label: 'PVI Insurance', subLabel: 'Bảo hiểm Dầu khí' },
+      { value: 'PTI Insurance', label: 'PTI Insurance', subLabel: 'Bảo hiểm Bưu điện' },
+      { value: 'MIC Insurance', label: 'MIC Insurance', subLabel: 'Bảo hiểm Quân đội' },
+      { value: 'BIC (BIDV Insurance)', label: 'BIC (BIDV Insurance)', subLabel: 'Bảo hiểm BIDV' },
+      { value: 'Tokio Marine Vietnam', label: 'Tokio Marine Vietnam', subLabel: 'Tuyến Nhật / Châu Á' },
+      { value: 'Chubb Vietnam', label: 'Chubb Vietnam', subLabel: 'Tuyến EU / US / All Risks' },
+      { value: 'Liberty Insurance', label: 'Liberty Insurance', subLabel: 'Hàng hóa quốc tế' },
+    ],
+    []
+  );
+
+  const baseInsRatePct = useMemo(() => {
+    if (insBaseCode === 'INS-NONE') return 0;
+    if (insBaseRateOverrideStr.trim() !== '') {
+      return Math.max(0, parseLocaleNumber(insBaseRateOverrideStr));
+    }
+    return toNum(insuranceCatalog.byCode[insBaseCode]?.standard_rate);
+  }, [insBaseCode, insBaseRateOverrideStr, insuranceCatalog]);
+
   const selectedInsRatePct = useMemo(() => {
     if (insBaseCode === 'INS-NONE') return 0;
-    const baseRate = toNum(insuranceCatalog.byCode[insBaseCode]?.standard_rate);
-    const addonRate = insAddons.reduce((s, ac) => s + toNum(insuranceCatalog.byCode[ac]?.standard_rate), 0);
-    return Math.round((baseRate + addonRate) * 10000) / 10000;
-  }, [insBaseCode, insAddons, insuranceCatalog]);
+    const addonRate = insAddons.reduce((s, ac) => {
+      const ov = insAddonRateOverrides[ac];
+      const rate =
+        ov !== undefined && ov.trim() !== ''
+          ? Math.max(0, parseLocaleNumber(ov))
+          : toNum(insuranceCatalog.byCode[ac]?.standard_rate);
+      return s + rate;
+    }, 0);
+    return Math.round((baseInsRatePct + addonRate) * 10000) / 10000;
+  }, [insBaseCode, baseInsRatePct, insAddons, insAddonRateOverrides, insuranceCatalog]);
 
   const insCombinedCode = useMemo(() => {
     if (insBaseCode === 'INS-NONE') return 'INS-NONE';
@@ -1007,6 +1044,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       setIncludeFreight(rule.includeFreight);
       setIncludeInsurance(rule.includeIns);
       setManualInsurance('');
+      setInsBaseRateOverrideStr('');
       if (!rule.includeIns) {
         setInsBaseCode('INS-NONE');
         setInsAddons([]);
@@ -2317,26 +2355,61 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               </div>
             )}
 
-            {/* 2-Row Insurance Selector + Extension Checkboxes */}
-            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-2">
+            {/* Flexible Marine Insurance Selector + Editable Base Rate R (%) + Editable Extension Clauses + Preferred Insurer */}
+            <div className="p-3 rounded-xl bg-white/60 border border-[#186635]/40 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold text-[#07281c] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#0f4a33]" /> Bảo hiểm 110% ({recIncoterm}) · V = (C+F)×1.1 / (1-R) · Tỷ lệ R = {fmtDecimal(selectedInsRatePct, 2)}%
+                  <ShieldCheck className="w-4 h-4 text-[#0f4a33]" /> Bảo hiểm 110% ({recIncoterm}) · Tổng R = {fmtDecimal(selectedInsRatePct, 2)}%
                 </span>
                 <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
                   <input type="checkbox" checked={includeInsurance} onChange={(e) => setIncludeInsurance(e.target.checked)} className="accent-[#0f4a33]" />
                   <span>Tính vào giá bán</span>
                 </label>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-                <div className="sm:col-span-2">
+
+              {/* Preferred / Per-Shipment Insurer Reference */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-9">
                   <label className="block text-[10.5px] font-bold text-[#0f4a33] mb-1">
-                    Gói Bảo hiểm cơ bản (Tỷ lệ phí R = {fmtDecimal(selectedInsRatePct, 2)}%)
+                    Công ty Bảo hiểm (Insurer · Mặc định / Điều chỉnh theo lô)
+                  </label>
+                  <SearchableCombo
+                    value={insurerName}
+                    onChange={(val) => setInsurerName(val)}
+                    options={insurerOptions}
+                    allowCustom
+                    placeholder="Chọn hoặc nhập tên Công ty Bảo hiểm..."
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        localStorage.setItem('green_agri_preferred_insurer', insurerName.trim() || 'Bảo Việt (Bao Viet Insurance)');
+                      } catch {
+                        // ignore storage quota
+                      }
+                      onToast('success', `Đã lưu Công ty Bảo hiểm mặc định: ${insurerName.trim() || 'Bảo Việt'}.`);
+                    }}
+                    className="w-full py-1.5 px-2 rounded-lg bg-[#d7eee4] hover:bg-[#c5e5d7] border border-[#186635]/60 text-[#07281c] text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    Đặt làm mặc định
+                  </button>
+                </div>
+              </div>
+
+              {/* Base Coverage Package + Editable Base Rate R0 (%) + Editable Premium Amount (USD) */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-6">
+                  <label className="block text-[10.5px] font-bold text-[#0f4a33] mb-1">
+                    Gói Bảo hiểm cơ bản
                   </label>
                   <SearchableCombo
                     value={insBaseCode}
                     onChange={(code) => {
                       setInsBaseCode(code);
+                      setInsBaseRateOverrideStr('');
                       setManualInsurance('');
                       setIncludeInsurance(code !== 'INS-NONE');
                     }}
@@ -2345,7 +2418,36 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     placeholder="Chọn gói Bảo hiểm..."
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[10.5px] font-bold text-[#0f4a33] mb-1">
+                    Tỷ lệ cơ bản R₀ (%)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      disabled={insBaseCode === 'INS-NONE'}
+                      placeholder={fmtDecimal(toNum(insuranceCatalog.byCode[insBaseCode]?.standard_rate), 2)}
+                      value={
+                        insBaseCode === 'INS-NONE'
+                          ? '0.00'
+                          : insBaseRateOverrideStr !== ''
+                          ? insBaseRateOverrideStr
+                          : fmtDecimal(toNum(insuranceCatalog.byCode[insBaseCode]?.standard_rate), 2)
+                      }
+                      onChange={(e) => {
+                        setInsBaseRateOverrideStr(e.target.value);
+                        setManualInsurance('');
+                      }}
+                      className="agri-input font-mono font-bold pr-6 disabled:opacity-50"
+                      title="Tỷ lệ phí bảo hiểm cơ bản R₀ (%) — có thể chỉnh linh hoạt theo báo giá hãng bảo hiểm"
+                    />
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono font-extrabold text-[#0f4a33]">
+                      %
+                    </span>
+                  </div>
+                </div>
+                <div className="sm:col-span-3">
                   <label className="block text-[10.5px] font-bold text-[#0f4a33] mb-1">
                     Phí Bảo hiểm (USD)
                   </label>
@@ -2360,11 +2462,12 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       value={manualInsurance !== '' ? manualInsurance : fmtDecimal(costing.effInsurance, 2)}
                       onChange={(e) => setManualInsurance(e.target.value)}
                       className="agri-input font-mono font-bold pl-6"
-                      title="Số tiền phí bảo hiểm thực tế (USD)"
+                      title="Số tiền phí bảo hiểm thực tế (USD) — nhập trực tiếp nếu hãng bảo hiểm báo mức tối thiểu/trọn gói"
                     />
                   </div>
                 </div>
               </div>
+
               {recIncoterm === 'CIP' && ['INS-NONE', 'INS-ICC-C', 'INS-ICC-B'].includes(insBaseCode) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#fff5d6] border border-[#d4a017] text-[10.5px] font-semibold text-[#8c3b3b]">
                   <span>
@@ -2375,6 +2478,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     onClick={() => {
                       const isCold = mix.reefer > 0 || itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
                       setInsBaseCode(resolveEffectiveInsuranceBaseCode('INS-NONE', 'CIP', isCold, data.pricingRates));
+                      setInsBaseRateOverrideStr('');
                       setManualInsurance('');
                       setIncludeInsurance(true);
                     }}
@@ -2384,27 +2488,92 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   </button>
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10.5px] font-bold text-[#07281c]/75 mr-0.5">Điều khoản mở rộng:</span>
-                {insuranceCatalog.addons.map((a) => {
-                  const checked = insAddons.includes(a.fee_code);
-                  return (
-                    <label key={a.fee_code} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer ${insBaseCode === 'INS-NONE' ? 'opacity-50' : ''} ${checked ? 'bg-[#0f4a33] text-[#fff5d6] border-[#186635]' : 'bg-[#d7eee4] border-[#186635]'}`}>
-                      <input
-                        type="checkbox"
-                        disabled={insBaseCode === 'INS-NONE'}
-                        checked={checked}
-                        onChange={() => {
-                          setManualInsurance('');
-                          setInsAddons((prev) => (checked ? prev.filter((x) => x !== a.fee_code) : [...prev, a.fee_code]));
-                        }}
-                      />
-                      <span className="font-mono font-bold">{a.fee_code}</span> (+{fmtDecimal(a.standard_rate, 2)}%)
-                    </label>
-                  );
-                })}
+
+              {/* Editable Extension Clauses (toggle + inline editable % rate per shipment) */}
+              <div className="space-y-1">
+                <div className="text-[10.5px] font-bold text-[#07281c]/80">
+                  Điều khoản mở rộng (chọn &amp; chỉnh % linh hoạt theo báo giá Insurer):
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {insuranceCatalog.addons.map((a) => {
+                    const checked = insAddons.includes(a.fee_code);
+                    const rateStr =
+                      insAddonRateOverrides[a.fee_code] !== undefined
+                        ? insAddonRateOverrides[a.fee_code]
+                        : fmtDecimal(a.standard_rate, 2);
+                    return (
+                      <div
+                        key={a.fee_code}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] ${
+                          insBaseCode === 'INS-NONE' ? 'opacity-50' : ''
+                        } ${
+                          checked
+                            ? 'bg-[#0f4a33] text-[#fff5d6] border-[#186635]'
+                            : 'bg-[#d7eee4] text-[#07281c] border-[#186635]'
+                        }`}
+                      >
+                        <label className="inline-flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            disabled={insBaseCode === 'INS-NONE'}
+                            checked={checked}
+                            onChange={() => {
+                              setManualInsurance('');
+                              setInsAddons((prev) =>
+                                checked ? prev.filter((x) => x !== a.fee_code) : [...prev, a.fee_code]
+                              );
+                            }}
+                          />
+                          <span className="font-mono font-bold" title={a.fee_name_vie}>
+                            {a.fee_code}
+                          </span>
+                        </label>
+                        <span className="opacity-75">+</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          disabled={insBaseCode === 'INS-NONE'}
+                          value={rateStr}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setInsAddonRateOverrides((prev) => ({ ...prev, [a.fee_code]: val }));
+                            if (!checked && insBaseCode !== 'INS-NONE') {
+                              setInsAddons((prev) => [...prev, a.fee_code]);
+                            }
+                            setManualInsurance('');
+                          }}
+                          className={`w-11 px-1 py-0.5 rounded font-mono text-[10.5px] font-bold text-center outline-none ${
+                            checked
+                              ? 'bg-[#07281c] text-[#f4d98a] border border-[#f4d98a]/50'
+                              : 'bg-white text-[#07281c] border border-[#186635]/40'
+                          }`}
+                          title={`Chỉnh tỷ lệ % cho ${a.fee_name_vie}`}
+                        />
+                        <span className="font-mono text-[10px] font-bold">%</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              {insClauseEng && <div className="text-[11px] text-[#0f4a33] font-semibold">Điều khoản HĐ ({recIncoterm}): {insClauseEng}</div>}
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-[#0f4a33] pt-0.5 border-t border-[#186635]/15">
+                <span className="font-mono">
+                  V = ((C+F)×1.1)/(1-R) ={' '}
+                  <strong>
+                    {fmtUSD(
+                      selectedInsRatePct > 0 && selectedInsRatePct < 100
+                        ? (costing.cfrSell * 1.1) / (1 - selectedInsRatePct / 100)
+                        : costing.cfrSell * 1.1
+                    )}
+                  </strong>{' '}
+                  · I = R×V
+                </span>
+                {insClauseEng && (
+                  <span className="font-semibold">
+                    Điều khoản HĐ ({recIncoterm}): {insClauseEng}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
