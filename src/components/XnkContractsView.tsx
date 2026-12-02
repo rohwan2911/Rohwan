@@ -738,31 +738,61 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
         </div>
       </div>
 
-      {editOrder && (
-        <ContractBookingModal
-          data={data}
-          order={editOrder}
-          meta={editMeta}
-          isLocked={Boolean(orderMetaMap[editOrder.order_id]?.is_locked)}
-          saving={saving}
-          onChangeOrder={setEditOrder}
-          onChangeMeta={setEditMeta}
-          onClose={() => setEditOrder(null)}
-          onSave={async () => {
-            if (!editOrder.pod.trim()) {
-              onToast('warning', 'Vui lòng nhập Cảng đến (POD).');
-              return;
-            }
-            setSaving(true);
-            try {
-              await onUpdateContractAndMeta(editOrder, editMeta);
-              setEditOrder(null);
-            } finally {
-              setSaving(false);
-            }
-          }}
-        />
-      )}
+      {editOrder && (() => {
+        const stLow = String(editOrder.fulfillment_status || '').toLowerCase();
+        const isSignedContract = Boolean(
+          orderMetaMap[editOrder.order_id]?.is_locked ||
+            stLow.includes('3.') ||
+            stLow.includes('4.') ||
+            stLow.includes('5.') ||
+            stLow.includes('6.') ||
+            stLow.includes('hoàn tất')
+        );
+        return (
+          <ContractBookingModal
+            data={data}
+            order={editOrder}
+            meta={editMeta}
+            isLocked={isSignedContract}
+            saving={saving}
+            onChangeOrder={setEditOrder}
+            onChangeMeta={setEditMeta}
+            onClose={() => setEditOrder(null)}
+            onSave={async () => {
+              if (!isSignedContract && !editOrder.pod.trim()) {
+                onToast('warning', 'Vui lòng nhập Cảng đến (POD).');
+                return;
+              }
+              setSaving(true);
+              try {
+                if (isSignedContract) {
+                  // Signed contract is immutable: keep original contract untouched and only record post-signing payment-gate status/notifications
+                  const originalOrder = data.orders.find((o) => o.order_id === editOrder.order_id) || editOrder;
+                  const paymentStatusPatch: Partial<OrderLogisticsMeta> = {
+                    payment_method_type: editMeta.payment_method_type,
+                    deposit_amount_usd: editMeta.deposit_amount_usd,
+                    deposit_lc_ref: editMeta.deposit_lc_ref,
+                    deposit_lc_bank: editMeta.deposit_lc_bank,
+                    deposit_lc_status: editMeta.deposit_lc_status,
+                    payment_gate_verified: editMeta.payment_gate_verified,
+                    lc_chk_expiry: editMeta.lc_chk_expiry,
+                    lc_chk_latest_ship: editMeta.lc_chk_latest_ship,
+                    lc_chk_46a_docs: editMeta.lc_chk_46a_docs,
+                    lc_chk_21day_pres: editMeta.lc_chk_21day_pres,
+                  };
+                  await onUpdateContractAndMeta(originalOrder, paymentStatusPatch);
+                  onToast('success', `Đã cập nhật trạng thái thanh toán (không thay đổi Hợp đồng đã ký ${originalOrder.contract_no}).`);
+                } else {
+                  await onUpdateContractAndMeta(editOrder, editMeta);
+                }
+                setEditOrder(null);
+              } finally {
+                setSaving(false);
+              }
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };
@@ -794,11 +824,6 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
     () => data.consignees.find((c) => c.consignee_id === order.consignee_id),
     [data.consignees, order.consignee_id]
   );
-  const prop = useMemo(
-    () => data.proposals.find((p) => p.order_id === order.order_id),
-    [data.proposals, order.order_id]
-  );
-  const [selectedScheduleId, setSelectedScheduleId] = useState(prop?.schedule_id || '');
 
   const incotermOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; subLabel?: string }>();
@@ -891,53 +916,39 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
     return Array.from(map.values());
   }, [data.schedules, cus?.country]);
 
-  const scheduleOptions = useMemo(() => {
-    const countryLow = (cus?.country || '').trim().toLowerCase();
-    const sorted = data.schedules.slice().sort((a, b) => {
-      const aMatch = countryLow && a.country.trim().toLowerCase() === countryLow ? 0 : 1;
-      const bMatch = countryLow && b.country.trim().toLowerCase() === countryLow ? 0 : 1;
-      return aMatch - bMatch;
-    });
-    return sorted.map((s) => ({
-      value: s.schedule_id,
-      label: `${s.schedule_id} · ${s.shipping_line} (${s.pol} → ${s.pod})`,
-      subLabel: `${s.country} · ${s.vessel || '-'} ${s.voyage || ''} · ETD ${s.etd || '-'}`,
-    }));
-  }, [data.schedules, cus?.country]);
-
-  const blTypeOptions = useMemo(() => {
-    const base = [
-      { value: 'ORIGINAL', label: 'Original B/L', subLabel: 'Vận đơn gốc (3/3)' },
-      { value: 'SURRENDERED', label: 'Surrendered B/L', subLabel: 'Vận đơn điện giao hàng' },
-      { value: 'SEAWAY BILL', label: 'Sea Waybill', subLabel: 'Giấy gửi hàng đường biển' },
-    ];
-    const seen = new Set(base.map((b) => b.value.toUpperCase()));
-    data.lookups
-      .filter((l) => /bl|b\/l|bill/i.test(`${l.category} ${l.code}`))
-      .forEach((l) => {
-        const val = (l.code || l.display_name_vie).trim();
-        if (val && !seen.has(val.toUpperCase())) {
-          seen.add(val.toUpperCase());
-          base.push({ value: val, label: l.display_name_vie || val, subLabel: l.contract_text_eng || '' });
-        }
-      });
-    return base;
-  }, [data.lookups]);
-
   return (
     <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
       <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto text-[#f4f8f5]">
         <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex items-center justify-between">
           <div>
             <h4 className="text-sm sm:text-base font-extrabold text-[#fff5d6] flex items-center gap-2">
-              <Ship className="w-4 h-4 text-[#f4d98a]" /> Cập nhật Hợp đồng, Booking &amp; 6 Mốc Cut-off · {order.contract_no}
+              {isLocked ? <Lock className="w-4 h-4 text-[#f4d98a]" /> : <FileCheck2 className="w-4 h-4 text-[#f4d98a]" />}
+              {isLocked
+                ? `Hợp đồng Ngoại thương Đã ký (Nguyên trạng · Chỉ đọc) · ${order.contract_no}`
+                : `Chỉnh sửa Hợp đồng Ngoại thương · ${order.contract_no}`}
             </h4>
-            {isLocked && <p className="text-[11px] text-[#f4d98a]">Hợp đồng đã ký: khóa điều khoản thương mại, giữ nguyên quyền sửa thông tin Logistics &amp; Cut-offs.</p>}
+            {isLocked && (
+              <p className="text-[11px] text-[#f4d98a] mt-0.5">
+                Hợp đồng đã ký bất biến — không chỉnh sửa hay chèn thêm hạng mục vận hành/Booking vào HĐ. Cập nhật sau ký chỉ ghi nhận trạng thái thanh toán &amp; thông báo.
+              </p>
+            )}
           </div>
           <button type="button" onClick={onClose} className="px-2.5 py-1 rounded bg-[#8c3b3b] text-white text-xs font-bold cursor-pointer">Đóng</button>
         </div>
 
         <div className="p-5 space-y-4 text-xs">
+          {isLocked && (
+            <div className="rounded-xl bg-[#fff5d6] border border-[#d4a017] text-[#07281c] px-3.5 py-2.5 flex items-start gap-2 text-[11px]">
+              <Lock className="w-4 h-4 text-[#8c3b3b] shrink-0 mt-0.5" />
+              <div>
+                <div className="font-extrabold text-[#8c3b3b]">Hợp đồng đã ký — Khóa toàn bộ điều khoản thương mại</div>
+                <div className="mt-0.5 opacity-90">
+                  Mọi cập nhật sau ký (xác nhận Cọc T/T / L/C bên dưới, hoặc Đặt chỗ &amp; Cut-off tại mục <strong>Tạo Booking</strong>) chỉ cập nhật trạng thái vận hành &amp; thông báo, tuyệt đối không làm thay đổi nội dung Hợp đồng đã ký.
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="agri-card-inner p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="block font-bold mb-1">KL Net Xác nhận (KG)</label>
@@ -961,6 +972,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             <div>
               <label className="block font-bold mb-1">C/O Form</label>
               <SearchableCombo
+                disabled={isLocked}
                 value={order.co_form}
                 onChange={(v) => onChangeOrder({ ...order, co_form: v })}
                 options={coFormOptions}
@@ -982,6 +994,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             <div>
               <label className="block font-bold mb-1">POL (Cảng đi)</label>
               <SearchableCombo
+                disabled={isLocked}
                 value={order.pol}
                 onChange={(v) => onChangeOrder({ ...order, pol: v })}
                 options={polOptions}
@@ -992,6 +1005,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             <div>
               <label className="block font-bold mb-1">POD (Cảng đến{cus?.country ? ` · ${cus.country}` : ''})</label>
               <SearchableCombo
+                disabled={isLocked}
                 value={order.pod}
                 onChange={(v) => onChangeOrder({ ...order, pod: v })}
                 options={podOptions}
@@ -1001,11 +1015,17 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             </div>
             <div className="sm:col-span-4">
               <label className="block font-bold mb-1">Đường dẫn Tệp Hợp đồng đã ký</label>
-              <input value={order.contract_link} onChange={(e) => onChangeOrder({ ...order, contract_link: e.target.value })} placeholder="orders/..." className="agri-input" />
+              <input
+                disabled={isLocked}
+                value={order.contract_link}
+                onChange={(e) => onChangeOrder({ ...order, contract_link: e.target.value })}
+                placeholder="orders/..."
+                className="agri-input disabled:opacity-60"
+              />
             </div>
           </div>
 
-          {/* Payment Gate before Stuffing (T/T 30% Deposit or L/C MT700 Compliance Checklist) */}
+          {/* Payment Gate Status & Notification Panel (Post-signing status tracking without mutating the signed contract) */}
           {(() => {
             const isLc = isLcPaymentOrder(order, meta);
             const targetDeposit = Math.round(toNum(order.contract_value) * 0.3 * 100) / 100;
@@ -1015,7 +1035,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-extrabold text-[#07281c] uppercase text-[11px] flex items-center gap-1.5">
                     <ShieldCheck className={`w-4 h-4 ${gateOk ? 'text-[#16977f]' : 'text-[#b45309]'}`} />
-                    Cổng Kiểm soát Thanh toán (Payment Gate — Bắt buộc trước Đóng hàng)
+                    Trạng thái Thanh toán / Cọc &amp; L/C (Cập nhật thông báo — không sửa HĐ)
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1132,139 +1152,14 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             );
           })()}
 
-          <div className="agri-card-inner p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-extrabold text-[#07281c] uppercase text-[11px]">Thông tin Booking, Vận hành Tàu &amp; Tính VGM</div>
-              <div className="w-full sm:w-80">
-                <SearchableCombo
-                  value={selectedScheduleId}
-                  onChange={(sid) => {
-                    setSelectedScheduleId(sid);
-                    const sch = data.schedules.find((s) => s.schedule_id === sid);
-                    if (sch) {
-                      onChangeOrder({
-                        ...order,
-                        pol: sch.pol || order.pol,
-                        pod: sch.pod || order.pod,
-                      });
-                      onChangeMeta({
-                        ...meta,
-                        ves_voy: [sch.vessel, sch.voyage].filter(Boolean).join(' / ') || meta.ves_voy,
-                        fwd_name: sch.shipping_line || meta.fwd_name,
-                        etd_date: sch.etd || meta.etd_date,
-                        eta_date: sch.eta || meta.eta_date,
-                      });
-                    }
-                  }}
-                  options={scheduleOptions}
-                  allowCustom={false}
-                  placeholder="Áp dụng nhanh từ Lịch tàu (Schedule_ID)..."
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block font-bold mb-1">Số Booking (B/K No.)</label>
-                <input value={meta.bk_no || ''} onChange={(e) => onChangeMeta({ ...meta, bk_no: e.target.value })} className="agri-input font-mono" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Tên Tàu / Chuyến (Ves/Voy)</label>
-                <input value={meta.ves_voy || ''} onChange={(e) => onChangeMeta({ ...meta, ves_voy: e.target.value })} className="agri-input" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Số Container / Seal</label>
-                <input value={meta.cont_seal_list || ''} onChange={(e) => onChangeMeta({ ...meta, cont_seal_list: e.target.value })} className="agri-input font-mono" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">ETD (Ngày tàu chạy)</label>
-                <input type="date" value={meta.etd_date || ''} onChange={(e) => onChangeMeta({ ...meta, etd_date: e.target.value })} className="agri-input font-mono" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">ETA (Ngày tàu đến)</label>
-                <input type="date" value={meta.eta_date || ''} onChange={(e) => onChangeMeta({ ...meta, eta_date: e.target.value })} className="agri-input font-mono" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Nhiệt độ Reefer (nếu hàng lạnh)</label>
-                <input value={meta.reefer_temp || ''} placeholder="VD: -18°C / +12°C, Vent 25%" onChange={(e) => onChangeMeta({ ...meta, reefer_temp: e.target.value })} className="agri-input font-mono" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Loại Vận đơn (B/L Type)</label>
-                <SearchableCombo
-                  value={meta.bl_type || 'ORIGINAL'}
-                  onChange={(v) => onChangeMeta({ ...meta, bl_type: v })}
-                  options={blTypeOptions}
-                  allowCustom
-                  placeholder="Chọn loại B/L..."
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">FWD / Hãng tàu phụ trách</label>
-                <input value={meta.fwd_name || ''} onChange={(e) => onChangeMeta({ ...meta, fwd_name: e.target.value })} className="agri-input" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Kho CFS (Nếu LCL)</label>
-                <input value={meta.cfs_warehouse || ''} onChange={(e) => onChangeMeta({ ...meta, cfs_warehouse: e.target.value })} className="agri-input" />
-              </div>
-            </div>
-
-            {/* VGM Auto-Calculation Strip */}
-            {(() => {
-              const cargoGw = toNum(prop?.total_gross_weight) || Math.round(toNum(order.nw_confirmed_kgs) * 1.06);
-              const defaultTare = String(prop?.container_type || '').includes('40') ? 3800 : 2200;
-              const contTare = meta.container_tare_kg !== undefined && meta.container_tare_kg > 0 ? meta.container_tare_kg : defaultTare;
-              const vgmTotal = cargoGw + contTare;
-              return (
-                <div className="rounded-lg bg-[#0f4a33] text-[#fff5d6] p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="font-bold">
-                    VGM = Cargo Gross Weight (<span className="font-mono text-[#f4d98a]">{fmtNumber(cargoGw)} KG</span>) + Container Tare
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="inline-flex items-center gap-1">
-                      <span>Tare (KG):</span>
-                      <input
-                        type="number"
-                        value={contTare}
-                        onChange={(e) => onChangeMeta({ ...meta, container_tare_kg: Math.max(0, toNum(e.target.value)) })}
-                        className="w-20 px-1.5 py-0.5 rounded bg-[#07281c] border border-[#f4d98a]/50 text-[#f4d98a] font-mono font-bold text-center"
-                      />
-                    </label>
-                    <span className="px-2 py-0.5 rounded bg-[#f4d98a] text-[#07281c] font-mono font-black">
-                      VGM: {fmtNumber(vgmTotal)} KG
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-          <div className="agri-card-inner p-3.5 space-y-2.5">
-            <div className="font-extrabold text-[#07281c] uppercase text-[11px]">6 Mốc Cut-off Xuất khẩu (Hiển thị đếm ngược trên Dashboard)</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                ['S/I Cut-off', 'si_cutoff'],
-                ['VGM Cut-off', 'vgm_cutoff'],
-                ['CFS (LCL) Cut-off', 'cfs_cutoff'],
-                ['CY (FCL) Cut-off', 'cy_cutoff'],
-                ['Customs / Vào sổ tàu', 'customs_cutoff'],
-                ['Draft B/L Cut-off', 'draft_bl_cutoff'],
-              ].map(([label, key]) => (
-                <div key={key}>
-                  <label className="block font-bold mb-1">{label}</label>
-                  <input
-                    type="datetime-local"
-                    value={(meta as any)[key] || ''}
-                    onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
-                    className="agri-input font-mono text-xs"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-[#07281c] text-white font-bold cursor-pointer">Hủy</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-[#07281c] text-white font-bold cursor-pointer">Đóng</button>
             <button type="button" disabled={saving} onClick={onSave} className="agri-btn-gold px-5">
-              {saving ? 'Loading...' : 'Lưu Cập nhật Hợp đồng & Cut-off'}
+              {saving
+                ? 'Loading...'
+                : isLocked
+                ? 'Cập nhật Trạng thái Thanh toán'
+                : 'Lưu Hợp đồng Ngoại thương'}
             </button>
           </div>
         </div>
@@ -1309,6 +1204,16 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
   const isFwdLockedOut = lockedChannel === 'CARRIER';
   const emailMode: 'REPLY' | 'NEW' = meta.booking_email_mode === 'REPLY' ? 'REPLY' : 'NEW';
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [hasBookingNoteReceived, setHasBookingNoteReceived] = useState<boolean>(() =>
+    Boolean(
+      meta.cy_cutoff ||
+        meta.cfs_cutoff ||
+        meta.si_cutoff ||
+        meta.vgm_cutoff ||
+        meta.customs_cutoff ||
+        meta.draft_bl_cutoff
+    )
+  );
 
   const scheduleOptions = useMemo(() => {
     const countryLow = (cus?.country || '').trim().toLowerCase();
@@ -1670,32 +1575,47 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-[#186635]/20">
-                <div className="font-extrabold text-[#07281c] uppercase text-[10.5px] mb-1">
-                  Các mốc Cut-off do Hãng tàu cấp theo Booking Note (Cập nhật sau khi nhận BC)
-                </div>
-                <p className="text-[10.5px] opacity-75 mb-2">
-                  Các mốc giờ dưới đây do Hãng tàu xác nhận trên Booking Confirmation — không tự ấn định trước.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {[
-                    ['CY Cut-off (Hạ bãi)', 'cy_cutoff'],
-                    ['S/I Cut-off', 'si_cutoff'],
-                    ['VGM Cut-off', 'vgm_cutoff'],
-                    ['Customs / Vào sổ tàu', 'customs_cutoff'],
-                    ['Draft B/L Cut-off', 'draft_bl_cutoff'],
-                  ].map(([label, key]) => (
-                    <div key={key}>
-                      <label className="block font-bold mb-1">{label}</label>
-                      <input
-                        type="datetime-local"
-                        value={(meta as any)[key] || ''}
-                        onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
-                        className="agri-input font-mono text-xs"
-                      />
+              <div className="pt-2 border-t border-[#186635]/20 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-extrabold text-[#07281c] uppercase text-[10.5px]">
+                      Các mốc Cut-off trên Booking Note (Do Hãng tàu cấp)
                     </div>
-                  ))}
+                    <p className="text-[10.5px] opacity-75">
+                      Không tự ấn định khi tạo yêu cầu đặt chỗ — chỉ ghi nhận sau khi nhận Booking Note từ Hãng tàu.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#d7eee4] border border-[#186635]/50 font-bold text-[#07281c] cursor-pointer text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={hasBookingNoteReceived}
+                      onChange={(e) => setHasBookingNoteReceived(e.target.checked)}
+                      className="accent-[#0f4a33]"
+                    />
+                    <span>Đã nhận Booking Note (Cập nhật Cut-off)</span>
+                  </label>
                 </div>
+                {hasBookingNoteReceived && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {[
+                      ['CY Cut-off (Hạ bãi)', 'cy_cutoff'],
+                      ['S/I Cut-off', 'si_cutoff'],
+                      ['VGM Cut-off', 'vgm_cutoff'],
+                      ['Customs / Vào sổ tàu', 'customs_cutoff'],
+                      ['Draft B/L Cut-off', 'draft_bl_cutoff'],
+                    ].map(([label, key]) => (
+                      <div key={key}>
+                        <label className="block font-bold mb-1">{label}</label>
+                        <input
+                          type="datetime-local"
+                          value={(meta as any)[key] || ''}
+                          onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
+                          className="agri-input font-mono text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -1751,24 +1671,6 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">CFS Cut-off (do FWD cấp trên BC)</label>
-                  <input
-                    type="datetime-local"
-                    value={meta.cfs_cutoff || ''}
-                    onChange={(e) => onChangeMeta({ ...meta, cfs_cutoff: e.target.value })}
-                    className="agri-input font-mono text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">S/I Cut-off (do FWD cấp trên BC)</label>
-                  <input
-                    type="datetime-local"
-                    value={meta.si_cutoff || ''}
-                    onChange={(e) => onChangeMeta({ ...meta, si_cutoff: e.target.value })}
-                    className="agri-input font-mono text-xs"
-                  />
-                </div>
-                <div>
                   <label className="block font-bold mb-1">ETD dự kiến</label>
                   <input
                     type="date"
@@ -1795,6 +1697,50 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   onChange={(e) => onChangeMeta({ ...meta, booking_note: e.target.value })}
                   className="agri-input"
                 />
+              </div>
+
+              <div className="pt-2 border-t border-[#186635]/20 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-extrabold text-[#07281c] uppercase text-[10.5px]">
+                      Các mốc Cut-off trên Booking Note (Do FWD cấp)
+                    </div>
+                    <p className="text-[10.5px] opacity-75">
+                      Không tự ấn định khi tạo yêu cầu đặt chỗ — chỉ ghi nhận sau khi nhận Booking Note từ FWD.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#d7eee4] border border-[#186635]/50 font-bold text-[#07281c] cursor-pointer text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={hasBookingNoteReceived}
+                      onChange={(e) => setHasBookingNoteReceived(e.target.checked)}
+                      className="accent-[#0f4a33]"
+                    />
+                    <span>Đã nhận Booking Note (Cập nhật Cut-off)</span>
+                  </label>
+                </div>
+                {hasBookingNoteReceived && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {[
+                      ['CFS Cut-off (LCL)', 'cfs_cutoff'],
+                      ['CY Cut-off (FCL)', 'cy_cutoff'],
+                      ['S/I Cut-off', 'si_cutoff'],
+                      ['VGM Cut-off', 'vgm_cutoff'],
+                      ['Customs / Vào sổ tàu', 'customs_cutoff'],
+                      ['Draft B/L Cut-off', 'draft_bl_cutoff'],
+                    ].map(([label, key]) => (
+                      <div key={key}>
+                        <label className="block font-bold mb-1">{label}</label>
+                        <input
+                          type="datetime-local"
+                          value={(meta as any)[key] || ''}
+                          onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
+                          className="agri-input font-mono text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

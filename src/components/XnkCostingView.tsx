@@ -225,7 +225,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const [khung2Collapsed, setKhung2Collapsed] = useState(false);
   const [bookingChannelLock, setBookingChannelLock] = useState<'NONE' | 'CARRIER' | 'FWD'>('NONE');
   const [khung2TempFilter, setKhung2TempFilter] = useState<'ALL' | 'DRY' | 'REEFER'>('ALL');
-  const [khung2SizeFilter, setKhung2SizeFilter] = useState<'ALL' | '20' | '40' | 'HC_RH'>('ALL');
+  const [khung2SizeFilter, setKhung2SizeFilter] = useState<'ALL' | '20' | '40' | '40HC' | '40RH'>('ALL');
 
   // Multi-FWD Floating Comparison Modal (persisted per order_id in localStorage)
   const [multiFwdModalOpen, setMultiFwdModalOpen] = useState(false);
@@ -553,16 +553,18 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
 
     const has20 = mix.q20dc > 0 || mix.q20rf > 0;
     const has40 = mix.q40dc > 0 || mix.q40rf > 0;
-    const hasHcRh = mix.q40hc > 0 || mix.q40rh > 0;
-    const countGroups = [has20, has40, hasHcRh].filter(Boolean).length;
+    const has40Hc = mix.q40hc > 0;
+    const has40Rh = mix.q40rh > 0;
+    const countGroups = [has20, has40, has40Hc, has40Rh].filter(Boolean).length;
     if (countGroups === 1) {
       if (has20) setKhung2SizeFilter('20');
       else if (has40) setKhung2SizeFilter('40');
-      else setKhung2SizeFilter('HC_RH');
+      else if (has40Hc) setKhung2SizeFilter('40HC');
+      else setKhung2SizeFilter('40RH');
     } else if (mix.total === 0 && palletPool.totalCbm > 0) {
       if (palletPool.totalCbm <= 28) setKhung2SizeFilter('20');
       else if (palletPool.totalCbm <= 58) setKhung2SizeFilter('40');
-      else setKhung2SizeFilter('HC_RH');
+      else setKhung2SizeFilter(hasCold && !hasDry ? '40RH' : '40HC');
     } else {
       setKhung2SizeFilter('ALL');
     }
@@ -1748,7 +1750,8 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   { id: 'ALL', label: 'Tất cả cỡ' },
                   { id: '20', label: "20'" },
                   { id: '40', label: "40'" },
-                  { id: 'HC_RH', label: "40'HC / RH" },
+                  { id: '40HC', label: "40'HC" },
+                  { id: '40RH', label: "40'RH" },
                 ] as const
               ).map((sz) => (
                 <button
@@ -1829,7 +1832,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     ev: (typeof scheduleEvaluations.evals)[number];
                     code: string;
                     kind: 'DRY' | 'REEFER' | 'LCL';
-                    sizeBucket: '20' | '40' | 'HC_RH' | 'LCL';
+                    sizeBucket: '20' | '40' | '40HC' | '40RH' | 'LCL';
                     qty: number;
                     oceanUsd: number;
                     totalSurcharge: number;
@@ -1847,7 +1850,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     const sealPerCont = hasBillSealCombined ? 0 : toNum(sch.seal_fee);
                     const blPerShipment = hasBillSealCombined ? toNum(sch.bill_seal_fee_shipment) : toNum(sch.b_l_fee);
 
-                    const allNaturalSpecs: Array<[string, number, number, 'DRY' | 'REEFER', '20' | '40' | 'HC_RH', number]> = [
+                    const allNaturalSpecs: Array<[string, number, number, 'DRY' | 'REEFER', '20' | '40' | '40HC' | '40RH', number]> = [
                       ["20'DC", toNum(sch.rate_20_dc), toNum(sch.thc_20_dry), 'DRY', '20', mix.q20dc],
                       ["20'RF", toNum(sch.rate_20_rf), toNum(sch.thc_20_reefer), 'REEFER', '20', mix.q20rf],
                       ["40'DC", toNum(sch.rate_40_dc), toNum(sch.thc_40_dry), 'DRY', '40', mix.q40dc],
@@ -1857,7 +1860,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                         toNum(sch.rate_40_hc) || (toNum(sch.rate_40_dc) > 0 ? Math.round(toNum(sch.rate_40_dc) * 1.05) : 0),
                         toNum(sch.thc_40_dry),
                         'DRY',
-                        'HC_RH',
+                        '40HC',
                         mix.q40hc,
                       ],
                       [
@@ -1865,7 +1868,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                         toNum(sch.rate_40_rh) || (toNum(sch.rate_40_rf) > 0 ? Math.round(toNum(sch.rate_40_rf) * 1.05) : 0),
                         toNum(sch.thc_40_reefer),
                         'REEFER',
-                        'HC_RH',
+                        '40RH',
                         mix.q40rh,
                       ],
                     ];
@@ -2026,13 +2029,15 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                         <td className="split-cell text-center font-mono font-bold whitespace-nowrap px-2">
                           {fmtUSD(row.oceanUsd)}
                         </td>
-                        <td className="split-cell text-center font-mono text-xs px-2">
-                          <div className="font-bold whitespace-nowrap">{fmtUSD(row.totalSurcharge)}</div>
-                          {row.surchargeParts.length > 0 && (
-                            <div className="text-[10px] opacity-85 leading-snug whitespace-normal break-words">
-                              {row.surchargeParts.join(' + ')}
-                            </div>
-                          )}
+                        <td className="split-cell text-center font-mono text-xs px-2.5 py-2 align-middle">
+                          <div className="space-y-1.5">
+                            <div className="font-bold whitespace-nowrap leading-none">{fmtUSD(row.totalSurcharge)}</div>
+                            {row.surchargeParts.length > 0 && (
+                              <div className="text-[10.5px] opacity-85 leading-relaxed whitespace-normal break-words">
+                                {row.surchargeParts.join(' · ')}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="split-cell text-center font-mono font-extrabold whitespace-nowrap px-2 text-[#0f4a33]">
                           {fmtUSD(row.totalCost)}
