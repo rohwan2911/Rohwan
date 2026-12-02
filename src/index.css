@@ -521,3 +521,19 @@ html, body, #root {
 .agri-btn-gold:hover:not(:disabled) {
   filter: brightness(1.04);
 }
+
+/* Clean docx-preview canvas without gray/white surrounding voids */
+.docx-preview-page-wrapper {
+  background: transparent !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 14px !important;
+}
+
+.docx-preview-page-wrapper > section.docx-preview-page {
+  margin: 0 !important;
+  box-shadow: 0 6px 20px rgba(7, 40, 28, 0.18) !important;
+  border-radius: 6px !important;
+}

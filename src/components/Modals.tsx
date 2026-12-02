@@ -407,7 +407,11 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   // Render exact .docx layout via docx-preview whenever renderedDocxBytes updates
   useEffect(() => {
     if (!renderedDocxBytes || !docxBodyRef.current || docLoading) return;
+    if (isInternalCostingView || isBrandedQuotationView || !renderedDocxBytes || docLoading || !docxBodyRef.current) {
+      return;
+    }
     let cancelled = false;
+    let docRo: ResizeObserver | null = null;
     const bodyEl = docxBodyRef.current;
     const styleEl = docxStyleRef.current || undefined;
     bodyEl.innerHTML = '';
@@ -438,13 +442,20 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         const measureDoc = () => {
           const el = docxBodyRef.current;
           if (!el) return;
-          const pageEl = el.querySelector('.docx-preview-page') as HTMLElement | null;
-          const w = Math.max(pageEl?.offsetWidth || 0, el.scrollWidth || 0, 794);
-          const h = Math.max(el.scrollHeight || 0, pageEl?.offsetHeight || 0, 560);
-          setNaturalDocSize({ width: w, height: h });
+          const pages = Array.from(el.querySelectorAll('section.docx-preview-page')) as HTMLElement[];
+          const pageW = pages.reduce((m, p) => Math.max(m, p.offsetWidth || 0), 0);
+          const pagesH = pages.reduce((sum, p) => sum + (p.offsetHeight || 0), 0) + Math.max(0, pages.length - 1) * 14;
+          const w = Math.max(pageW, 794);
+          const h = Math.max(pagesH || el.scrollHeight || 0, 420);
+          setNaturalDocSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
         };
         requestAnimationFrame(measureDoc);
-        window.setTimeout(measureDoc, 120);
+        window.setTimeout(measureDoc, 150);
+        window.setTimeout(measureDoc, 450);
+        if (typeof ResizeObserver !== 'undefined') {
+          docRo = new ResizeObserver(measureDoc);
+          docRo.observe(docxBodyRef.current);
+        }
       })
       .catch(() => {
         // Ignore transient unmount during render
@@ -452,8 +463,9 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
     return () => {
       cancelled = true;
+      docRo?.disconnect();
     };
-  }, [renderedDocxBytes, docLoading]);
+  }, [renderedDocxBytes, docLoading, isInternalCostingView, isBrandedQuotationView]);
 
   useEffect(() => {
     const el = previewScrollRef.current;
@@ -1753,9 +1765,10 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <div
                   style={{
                     width: `${Math.round(naturalDocSize.width * effectiveZoomScale)}px`,
-                    minHeight: `${Math.round(naturalDocSize.height * effectiveZoomScale)}px`,
+                    height: `${Math.round(naturalDocSize.height * effectiveZoomScale)}px`,
                     margin: '0 auto',
                     position: 'relative',
+                    overflow: 'hidden',
                   }}
                 >
                   <div
@@ -1767,7 +1780,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   >
                     <div
                       ref={docxBodyRef}
-                      className="w-full min-h-[460px] outline-none"
+                      className="w-full outline-none"
                     />
                   </div>
                 </div>

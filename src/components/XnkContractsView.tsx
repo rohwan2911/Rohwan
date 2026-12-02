@@ -169,16 +169,65 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
   const openBookingModal = (ord: OrderMaster) => {
     const existingMeta = orderMetaMap[ord.order_id] || { order_id: ord.order_id };
     const prop = data.proposals.find((p) => p.order_id === ord.order_id);
+    let handoff: {
+      source?: 'CARRIER' | 'FWD';
+      fwdName?: string;
+      contactEmail?: string;
+      proposedPod?: string;
+      quoteRef?: string;
+      scheduleId?: string;
+      shippingLine?: string;
+      etd?: string;
+      eta?: string;
+    } | null = null;
+    try {
+      const raw = localStorage.getItem(`green_agri_booking_partner_${ord.order_id}`);
+      if (raw) handoff = JSON.parse(raw);
+    } catch {
+      handoff = null;
+    }
+
     const defaultSource: 'CARRIER' | 'FWD' =
-      existingMeta.booking_source === 'FWD' || (!existingMeta.booking_source && String(prop?.container_type || '').toUpperCase().includes('LCL'))
+      existingMeta.booking_source === 'FWD' || existingMeta.booking_source === 'CARRIER'
+        ? existingMeta.booking_source
+        : handoff?.source === 'FWD'
+        ? 'FWD'
+        : handoff?.source === 'CARRIER'
+        ? 'CARRIER'
+        : String(prop?.container_type || '').toUpperCase().includes('LCL')
         ? 'FWD'
         : 'CARRIER';
-    setBookingModalOrder({ ...ord });
+
+    const matchedSch = data.schedules.find(
+      (s) => s.schedule_id === (existingMeta.schedule_id || handoff?.scheduleId || prop?.schedule_id || '')
+    );
+
+    const lockedFromPricing: 'CARRIER' | 'FWD' | '' =
+      existingMeta.booking_channel_locked ||
+      handoff?.source ||
+      (existingMeta.bk_no ? defaultSource : '');
+
+    setBookingModalOrder({
+      ...ord,
+      pod: defaultSource === 'FWD' && handoff?.proposedPod ? handoff.proposedPod : ord.pod,
+    });
     setBookingModalMeta({
       ...existingMeta,
       order_id: ord.order_id,
       booking_source: defaultSource,
-      schedule_id: existingMeta.schedule_id || prop?.schedule_id || '',
+      booking_channel_locked: lockedFromPricing,
+      schedule_id: existingMeta.schedule_id || handoff?.scheduleId || prop?.schedule_id || '',
+      fwd_name:
+        existingMeta.fwd_name ||
+        (defaultSource === 'FWD' ? handoff?.fwdName || '' : handoff?.shippingLine || matchedSch?.shipping_line || ''),
+      ves_voy:
+        existingMeta.ves_voy ||
+        (defaultSource === 'CARRIER' && matchedSch ? [matchedSch.vessel, matchedSch.voyage].filter(Boolean).join(' / ') : ''),
+      etd_date: existingMeta.etd_date || handoff?.etd || matchedSch?.etd || '',
+      eta_date: existingMeta.eta_date || handoff?.eta || matchedSch?.eta || '',
+      booking_contact_email: existingMeta.booking_contact_email || handoff?.contactEmail || '',
+      booking_email_thread_id: existingMeta.booking_email_thread_id || handoff?.quoteRef || '',
+      booking_email_mode: existingMeta.booking_email_mode || (handoff?.quoteRef ? 'REPLY' : 'NEW'),
       carrier_bk_no: existingMeta.carrier_bk_no || (defaultSource === 'CARRIER' ? existingMeta.bk_no || '' : ''),
       fwd_bk_no: existingMeta.fwd_bk_no || (defaultSource === 'FWD' ? existingMeta.bk_no || '' : ''),
     });
@@ -1310,7 +1359,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     return (meta.booking_email_subject || '').trim() || base;
   }, [emailMode, meta.booking_email_subject, order.contract_no, order.order_id, order.pol, order.pod, prop?.container_type, meta.cargo_mode, isFwd]);
 
-  const bookingEmailBody = useMemo(() => {
+  const defaultBookingEmailBody = useMemo(() => {
     const partnerName = meta.fwd_name || (isFwd ? 'Forwarder Operations Team' : 'Carrier Booking Desk');
     const lines = [
       `Dear ${partnerName},`,
@@ -1319,20 +1368,21 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
         ? `Following up on our quotation email thread${meta.booking_email_thread_id ? ` (Ref/Thread: ${meta.booking_email_thread_id})` : ''}, we would like to confirm the booking for the shipment below:`
         : `We would like to place a booking request for the following export shipment:`,
       '',
+      `- Shipper: GREEN AGRICULTURAL PRODUCTS EXPORT CO., LTD`,
       `- Contract / Order Ref: ${order.contract_no} / ${order.order_id}`,
       `- Commodity: ${prodObj?.product_name_eng || prodObj?.product_name_vie || order.sku_code}`,
-      `- Net Weight: ${fmtNumber(order.nw_confirmed_kgs)} KG`,
+      `- Net Weight / Volume: ${fmtNumber(order.nw_confirmed_kgs)} KG${prop?.total_cbm ? ` / ${prop.total_cbm} CBM` : ''}`,
       `- Mode / Container Plan: ${prop?.container_type || meta.cargo_mode || (isFwd ? 'LCL via FWD' : 'FCL Direct Carrier')}`,
       `- Route: ${deduplicatePortName(order.pol)} -> ${deduplicatePortName(order.pod)}`,
       `- Target ETD / ETA: ${meta.etd_date || 'ASAP'} / ${meta.eta_date || 'TBC'}`,
-      !isFwd && meta.ves_voy ? `- Vessel / Voyage: ${meta.ves_voy}` : '',
+      !isFwd && meta.ves_voy ? `- Requested Vessel / Voyage: ${meta.ves_voy}` : '',
       !isFwd && meta.empty_pickup_depot ? `- Preferred Empty Pick-up Depot: ${meta.empty_pickup_depot}` : '',
       !isFwd && meta.cy_dropoff_depot ? `- CY Drop-off: ${meta.cy_dropoff_depot}` : '',
       isFwd && meta.cfs_warehouse ? `- CFS Warehouse: ${meta.cfs_warehouse}` : '',
       meta.reefer_temp ? `- Reefer Setting: ${meta.reefer_temp}` : '',
-      meta.booking_note ? `- Remarks: ${meta.booking_note}` : '',
+      meta.booking_note ? `- Remarks / Portal Ref: ${meta.booking_note}` : '',
       '',
-      'Kindly send us the Booking Confirmation (BC) along with CY/CFS, S/I, VGM, and Draft B/L cut-off times.',
+      'Kindly confirm the vessel/voyage, issue the official Booking Confirmation (Booking Note), and advise all partner-issued Cut-off times (CY/CFS, S/I, VGM, Customs, Draft B/L) along with applicable Free Time (DEM/DET).',
       '',
       'Best regards,',
       'XNK & Logistics Department',
@@ -1340,6 +1390,11 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     ].filter((l) => l !== '');
     return lines.join('\n');
   }, [meta, isFwd, emailMode, order, prodObj, prop]);
+
+  const [emailBodyDraft, setEmailBodyDraft] = useState(defaultBookingEmailBody);
+  const [emailBodyEdited, setEmailBodyEdited] = useState(false);
+
+  const effectiveEmailBody = emailBodyEdited ? emailBodyDraft : defaultBookingEmailBody;
 
   const handleOpenGmailBooking = () => {
     const to = (meta.booking_contact_email || '').trim();
@@ -1350,7 +1405,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     if (to) gmailUrl.searchParams.set('to', to);
     if (cc) gmailUrl.searchParams.set('cc', cc);
     gmailUrl.searchParams.set('su', defaultEmailSubject);
-    gmailUrl.searchParams.set('body', bookingEmailBody);
+    gmailUrl.searchParams.set('body', effectiveEmailBody);
     window.open(gmailUrl.toString(), '_blank', 'noopener,noreferrer');
     onChangeMeta({
       ...meta,
@@ -1365,7 +1420,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     const params = new URLSearchParams();
     if (cc) params.set('cc', cc);
     params.set('subject', defaultEmailSubject);
-    params.set('body', bookingEmailBody);
+    params.set('body', effectiveEmailBody);
     window.location.href = `mailto:${encodeURIComponent(to)}?${params.toString()}`;
     onChangeMeta({
       ...meta,
@@ -1413,9 +1468,11 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
               <div className="flex items-center gap-2 text-[#fff5d6]">
                 <Lock className="w-3.5 h-3.5 text-[#f4d98a] shrink-0" />
                 <span>
-                  Đang khóa chéo kênh đặt chỗ:{' '}
+                  Khóa 1 đơn = 1 đối tác đặt chỗ:{' '}
                   <strong className="text-[#f4d98a]">
-                    {lockedChannel === 'CARRIER' ? 'Hãng tàu trực tiếp (FCL)' : 'Forwarder (FWD / LCL)'}
+                    {lockedChannel === 'CARRIER'
+                      ? `Hãng tàu trực tiếp (${meta.fwd_name || 'FCL'})`
+                      : `Forwarder (${meta.fwd_name || 'FWD / LCL'})`}
                   </strong>{' '}
                   — kênh còn lại đã được khóa để tránh trùng Booking.
                 </span>
@@ -1460,7 +1517,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
               <div className="text-[10.5px] opacity-80 mt-0.5">
                 {isCarrierLockedOut
                   ? 'Đã khóa vì đang chọn FWD (Bấm Mở khóa ở trên để chuyển).'
-                  : 'Chọn lịch tàu shipping_schedule, bãi cấp rỗng, bãi hạ CY & Cut-off FCL'}
+                  : 'Chọn lịch tàu shipping_schedule, e-Booking Portal, bãi cấp rỗng, hạ CY & Cut-off từ BC'}
               </div>
             </button>
             <button
@@ -1491,7 +1548,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
               <div className="text-[10.5px] opacity-80 mt-0.5">
                 {isFwdLockedOut
                   ? 'Đã khóa vì đang chọn Hãng tàu trực tiếp (Bấm Mở khóa ở trên để chuyển).'
-                  : 'Nhập tên FWD, số Booking FWD, kho CFS nhận hàng & lịch CFS Cut-off'}
+                  : 'Nhập tên FWD, số Booking FWD, kho CFS nhận hàng & lịch CFS Cut-off từ Booking Note'}
               </div>
             </button>
           </div>
@@ -1499,7 +1556,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
           {!isFwd ? (
             <div className="agri-card-inner p-4 space-y-3">
               <div className="font-extrabold text-[#07281c] uppercase text-[11px]">
-                Thông tin Booking Trực tiếp Hãng tàu
+                Thông tin Booking Trực tiếp Hãng tàu (FCL · e-Booking / Email)
               </div>
               <div>
                 <label className="block font-bold mb-1">Chọn Lịch tàu (shipping_schedule)</label>
@@ -1625,10 +1682,25 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                 </div>
               </div>
 
+              <div>
+                <label className="block font-bold mb-1">
+                  Cổng e-Booking Hãng tàu / Mã yêu cầu / Ghi chú Free Time (DEM/DET)
+                </label>
+                <input
+                  value={meta.booking_note || ''}
+                  placeholder="VD: https://maersk.com/booking/... · Yêu cầu 14 ngày Free DEM/DET, duyệt hàng lạnh..."
+                  onChange={(e) => onChangeMeta({ ...meta, booking_note: e.target.value })}
+                  className="agri-input"
+                />
+              </div>
+
               <div className="pt-2 border-t border-[#186635]/20">
-                <div className="font-extrabold text-[#07281c] uppercase text-[10.5px] mb-2">
-                  Các mốc Cut-off Hãng tàu (FCL)
+                <div className="font-extrabold text-[#07281c] uppercase text-[10.5px] mb-1">
+                  Các mốc Cut-off do Hãng tàu cấp theo Booking Note (Cập nhật sau khi nhận BC)
                 </div>
+                <p className="text-[10.5px] opacity-75 mb-2">
+                  Các mốc giờ dưới đây do Hãng tàu xác nhận trên Booking Confirmation — không tự ấn định trước.
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
                     ['CY Cut-off (Hạ bãi)', 'cy_cutoff'],
@@ -1653,7 +1725,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
           ) : (
             <div className="agri-card-inner p-4 space-y-3">
               <div className="font-extrabold text-[#07281c] uppercase text-[11px]">
-                Thông tin Booking qua Forwarder (FWD)
+                Thông tin Booking qua Forwarder (FWD) · Cut-off cập nhật từ Booking Note FWD
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1703,7 +1775,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">CFS Cut-off (Đóng hàng lẻ)</label>
+                  <label className="block font-bold mb-1">CFS Cut-off (do FWD cấp trên BC)</label>
                   <input
                     type="datetime-local"
                     value={meta.cfs_cutoff || ''}
@@ -1712,7 +1784,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">S/I Cut-off</label>
+                  <label className="block font-bold mb-1">S/I Cut-off (do FWD cấp trên BC)</label>
                   <input
                     type="datetime-local"
                     value={meta.si_cutoff || ''}
@@ -1740,10 +1812,10 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                 </div>
               </div>
               <div>
-                <label className="block font-bold mb-1">Ghi chú giao nhận / FWD</label>
+                <label className="block font-bold mb-1">Ghi chú giao nhận / Free Time / FWD</label>
                 <input
                   value={meta.booking_note || ''}
-                  placeholder="VD: Giao hàng vào cổng B, liên hệ anh Hùng kho CFS..."
+                  placeholder="VD: Giao hàng vào cổng B, liên hệ anh Hùng kho CFS, xin xác nhận Free Time..."
                   onChange={(e) => onChangeMeta({ ...meta, booking_note: e.target.value })}
                   className="agri-input"
                 />
@@ -1751,7 +1823,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
             </div>
           )}
 
-          {/* Flexible Booking Email / Reply Composer (Works for Both Carrier & FWD) */}
+          {/* Flexible Booking Email / Reply Composer with Pre-Filled Directly Editable Body */}
           <div className="agri-card-inner p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-extrabold text-[#07281c] uppercase text-[11px] flex items-center gap-1.5">
@@ -1847,6 +1919,34 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
               />
             </div>
 
+            {/* Pre-Filled Directly Editable Email Body Editor */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block font-bold">Nội dung Email đặt Booking (Có thể chỉnh sửa trực tiếp)</label>
+                {emailBodyEdited && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailBodyDraft(defaultBookingEmailBody);
+                      setEmailBodyEdited(false);
+                    }}
+                    className="text-[10.5px] font-bold text-[#0f4a33] hover:underline cursor-pointer"
+                  >
+                    Khôi phục mẫu tự điền
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={9}
+                value={effectiveEmailBody}
+                onChange={(e) => {
+                  setEmailBodyDraft(e.target.value);
+                  setEmailBodyEdited(true);
+                }}
+                className="w-full rounded-lg border border-[#186635]/60 bg-white text-[#07281c] p-2.5 text-[11.5px] leading-relaxed font-sans outline-none focus:ring-2 focus:ring-[#0f4a33]"
+              />
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -1866,7 +1966,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard?.writeText(`Subject: ${defaultEmailSubject}\n\n${bookingEmailBody}`);
+                    navigator.clipboard?.writeText(`Subject: ${defaultEmailSubject}\n\n${effectiveEmailBody}`);
                     setCopiedEmail(true);
                     setTimeout(() => setCopiedEmail(false), 1800);
                   }}
