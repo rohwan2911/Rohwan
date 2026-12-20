@@ -12,7 +12,7 @@
   --card-shadow-base: #07281c;
   --row-odd: rgba(212, 234, 224, 0.95);
   --row-even: rgba(196, 223, 210, 0.95);
-  --row-hover: #135c3f;
+  --row-hover: #9bc8b3;
   --deep: #07281c;
   --forest: #0f4a33;
   --emerald: #135c3f;
@@ -267,7 +267,7 @@ html, body, #root {
 
 .agri-table tbody tr:hover {
   background-color: var(--row-hover) !important;
-  color: #fff5d6 !important;
+  color: #07281c !important;
 }
 
 .agri-table.merged-split-table tbody tr {
@@ -396,15 +396,15 @@ html, body, #root {
 .agri-table tbody tr:hover td:not(.keep-hover-color),
 .agri-table tbody tr:hover div:not(.keep-hover-color),
 .agri-table tbody tr:hover span:not(.keep-badge-color):not(.keep-hover-color) {
-  color: #fff5d6;
+  color: #07281c;
 }
 
 .agri-table:not(.no-split-hover) tbody tr:hover .font-mono:not(.keep-hover-color) {
-  color: #fff3c4 !important;
+  color: #07281c !important;
 }
 
 .agri-table tbody tr:hover button:not(.keep-btn-style) {
-  color: #fff3c4;
+  color: #0f4a33;
 }
 
 /* Jewel Glass KPI Cards */
