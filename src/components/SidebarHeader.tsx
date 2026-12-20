@@ -115,6 +115,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
 }) => {
   const [logoError, setLogoError] = React.useState(false);
+  const navRef = React.useRef<HTMLElement | null>(null);
+  const itemRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const [pill, setPill] = React.useState<{ top: number; height: number; visible: boolean }>({
+    top: 0,
+    height: 38,
+    visible: false,
+  });
+
+  const updatePill = React.useCallback(() => {
+    const navEl = navRef.current;
+    const btnEl = itemRefs.current[activeView];
+    if (!navEl || !btnEl) {
+      setPill((p) => (p.visible ? { ...p, visible: false } : p));
+      return;
+    }
+    const navRect = navEl.getBoundingClientRect();
+    const btnRect = btnEl.getBoundingClientRect();
+    const top = btnRect.top - navRect.top + navEl.scrollTop;
+    const height = btnRect.height || 38;
+    setPill({ top, height, visible: true });
+  }, [activeView]);
+
+  React.useLayoutEffect(() => {
+    updatePill();
+    // Re-sync after group-title max-height transition settles during collapse/expand
+    const t1 = window.setTimeout(updatePill, 180);
+    const t2 = window.setTimeout(updatePill, 420);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [activeView, collapsed, role, updatePill]);
+
+  React.useEffect(() => {
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [updatePill]);
+
   const initials = (currentUser.full_name || 'NS')
     .trim()
     .split(/\s+/)
@@ -122,14 +160,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
 
+  let staggerIndex = 0;
+
   return (
     <aside className={`app-sidebar flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
-      <div
-        className={`logo shrink-0 border-b border-[#186635]/80 flex items-center ${
-          collapsed ? 'flex-col gap-2 px-2 py-2.5' : 'justify-between gap-2 px-3 py-2.5'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      {/* Brand header — fixed left axis for logo */}
+      <div className="logo shrink-0 border-b border-[#186635]/80 flex items-center justify-between gap-2 pl-[15px] pr-2.5 py-2.5 h-[58px]">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
             {!logoError ? (
               <img
@@ -142,64 +179,102 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <Sprout className="w-5 h-5 text-[#0f4a33]" />
             )}
           </div>
-          <div className="sidebar-hide-collapsed min-w-0 flex-1 pr-2">
+          <div
+            className="sidebar-fluid-label min-w-0 flex-1 overflow-hidden"
+            style={{ '--stagger-i': 0 } as React.CSSProperties}
+          >
             <div className="text-[11px] font-extrabold text-[#fff5d6] tracking-normal whitespace-nowrap">
               GREEN AGRI-EXPORTS
             </div>
-            <div className="text-[10px] text-emerald-200/80 whitespace-nowrap truncate">Nông Sản Xanh · ERP</div>
+            <div className="text-[10px] text-emerald-200/80 whitespace-nowrap">Nông Sản Xanh · ERP</div>
           </div>
         </div>
         <button
           type="button"
           onClick={onToggleCollapse}
           title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-          className="p-1.5 rounded-lg text-[#f4d98a] hover:bg-white/10 shrink-0 cursor-pointer transition-colors"
+          className="p-1.5 rounded-xl text-[#f4d98a] hover:bg-white/10 active:scale-[0.97] shrink-0 cursor-pointer transition-all duration-200"
+          style={collapsed ? { position: 'absolute', opacity: 0, pointerEvents: 'none' } : undefined}
+          aria-hidden={collapsed}
         >
-          {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          <PanelLeftClose className="w-4 h-4" />
         </button>
       </div>
 
-      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-3">
+      {/* Expand trigger positioned cleanly when collapsed */}
+      {collapsed && (
+        <div className="shrink-0 flex items-center pl-[19px] pt-2 pb-1">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="Mở rộng menu"
+            className="p-1.5 rounded-xl text-[#f4d98a] bg-white/5 hover:bg-white/12 border border-[#f4d98a]/25 active:scale-[0.97] cursor-pointer transition-all duration-200"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <nav ref={navRef} className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-[11px] py-2 space-y-2.5">
+        {/* Fluid sliding active indicator pill */}
+        <span
+          aria-hidden="true"
+          className="nav-active-pill"
+          style={{
+            transform: `translate3d(0, ${pill.top}px, 0)`,
+            height: `${pill.height}px`,
+            opacity: pill.visible ? 1 : 0,
+          }}
+        />
+
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
           if (visibleItems.length === 0) return null;
           return (
             <div key={group.title}>
-              <div className="sidebar-hide-collapsed px-2.5 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80">
+              <div className="sidebar-group-title px-[14px] mb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80 whitespace-nowrap">
                 {group.title}
               </div>
               <div className="space-y-1">
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
                   const active = activeView === item.id;
+                  const myStagger = ++staggerIndex;
+                  const badgeCount =
+                    item.id === 'sales-inquiry'
+                      ? pendingQuickLogCount
+                      : item.id === 'sales-quotation'
+                      ? pendingQuotationCount
+                      : item.id === 'xnk-pricing'
+                      ? pendingPricingCount
+                      : item.id === 'sales-contracts'
+                      ? pendingSignCount
+                      : 0;
+
                   return (
                     <button
                       key={item.id}
+                      ref={(el) => {
+                        itemRefs.current[item.id] = el;
+                      }}
                       type="button"
                       title={item.label}
                       onClick={() => onNavigate(item.id)}
                       className={`nav-item ${active ? 'is-active' : ''}`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
-                      <span className="sidebar-hide-collapsed flex-1 truncate">{item.label}</span>
-                      {item.id === 'sales-inquiry' && pendingQuickLogCount > 0 && (
-                        <em className="not-italic sidebar-hide-collapsed px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0">
-                          {pendingQuickLogCount}
-                        </em>
-                      )}
-                      {item.id === 'sales-quotation' && pendingQuotationCount > 0 && (
-                        <em className="not-italic sidebar-hide-collapsed px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0">
-                          {pendingQuotationCount}
-                        </em>
-                      )}
-                      {item.id === 'xnk-pricing' && pendingPricingCount > 0 && (
-                        <em className="not-italic sidebar-hide-collapsed px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0">
-                          {pendingPricingCount}
-                        </em>
-                      )}
-                      {item.id === 'sales-contracts' && pendingSignCount > 0 && (
-                        <em className="not-italic sidebar-hide-collapsed px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0">
-                          {pendingSignCount}
+                      <span
+                        className="sidebar-fluid-label flex-1 whitespace-nowrap overflow-hidden text-ellipsis"
+                        style={{ '--stagger-i': myStagger } as React.CSSProperties}
+                      >
+                        {item.label}
+                      </span>
+                      {badgeCount > 0 && (
+                        <em
+                          className="not-italic sidebar-fluid-label px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0"
+                          style={{ '--stagger-i': myStagger } as React.CSSProperties}
+                        >
+                          {badgeCount}
                         </em>
                       )}
                     </button>
@@ -211,18 +286,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
+      {/* Footer user — fixed left axis for avatar */}
       <div
-        className={`me shrink-0 border-t border-[#186635] bg-[#07281c]/75 flex items-center gap-2.5 ${
-          collapsed ? 'justify-center px-2 py-2.5' : 'px-3.5 py-2.5'
-        }`}
+        className="me shrink-0 border-t border-[#186635]/80 bg-[#07281c]/70 flex items-center gap-2.5 pl-[17px] pr-3 py-2.5 overflow-hidden"
         title={`${currentUser.full_name} · ${translateDepartment(currentUser.department)}`}
       >
         <div className="w-8 h-8 rounded-full bg-[#16977f] border border-[#f4d98a] text-[#fff5d6] text-xs font-extrabold flex items-center justify-center shrink-0">
           {initials || 'NS'}
         </div>
-        <div className="sidebar-hide-collapsed min-w-0 flex-1 leading-tight">
-          <div className="text-xs font-bold text-[#fff5d6] truncate">{currentUser.full_name}</div>
-          <div className="text-[10px] text-[#f4d98a] font-semibold truncate">
+        <div
+          className="sidebar-fluid-label min-w-0 flex-1 leading-tight overflow-hidden"
+          style={{ '--stagger-i': staggerIndex + 1 } as React.CSSProperties}
+        >
+          <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
+          <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
             {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
           </div>
         </div>
