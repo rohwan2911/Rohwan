@@ -101,8 +101,8 @@ html, body, #root {
 }
 
 .app-sidebar {
-  width: 272px;
-  min-width: 272px;
+  width: 248px;
+  min-width: 248px;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -131,8 +131,8 @@ html, body, #root {
 }
 
 .app-sidebar.is-collapsed {
-  width: 76px;
-  min-width: 76px;
+  width: 70px;
+  min-width: 70px;
 }
 
 .app-sidebar.is-collapsed .sidebar-hide-collapsed {
@@ -142,11 +142,11 @@ html, body, #root {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 9px 12px;
-  border-radius: 13px;
-  font-size: 13px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: rgba(236, 253, 245, 0.90);
   border: 1px solid transparent;
@@ -172,31 +172,61 @@ html, body, #root {
 
 /* Velvety Deep Emerald Glass Cards (keeps AAA contrast for #fff5d6 / #f4d98a text) */
 .agri-card {
-  background: linear-gradient(155deg, rgba(15, 74, 51, 0.88) 0%, rgba(19, 92, 63, 0.82) 100%);
+  background: linear-gradient(155deg, rgba(15, 74, 51, 0.90) 0%, rgba(19, 92, 63, 0.85) 100%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(220, 242, 232, 0.26);
-  border-radius: 20px;
+  border: 1px solid rgba(220, 242, 232, 0.28);
+  border-radius: 18px;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.16) inset,
-    0 14px 32px -12px rgba(7, 40, 28, 0.38),
-    0 4px 10px -2px rgba(7, 40, 28, 0.18);
+    0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 12px 30px -10px rgba(7, 40, 28, 0.36),
+    0 4px 10px -2px rgba(7, 40, 28, 0.14);
   color: var(--cream-text);
   overflow: visible;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
 
 /* Soft Frosted Jade Inner Card (keeps AAA contrast for #07281c text) */
 .agri-card-inner {
-  background: linear-gradient(180deg, rgba(218, 237, 228, 0.92) 0%, rgba(196, 223, 210, 0.88) 100%);
+  background: linear-gradient(180deg, rgba(226, 242, 235, 0.92) 0%, rgba(206, 230, 219, 0.88) 100%);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--glass-rim);
-  border-radius: 15px;
+  border-radius: 14px;
   color: #07281c;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.62) inset,
-    0 8px 18px -10px rgba(7, 40, 28, 0.20);
+    0 1px 0 rgba(255, 255, 255, 0.68) inset,
+    0 8px 20px -10px rgba(7, 40, 28, 0.18);
   overflow: visible;
+}
+
+/* Compact Bento Floating Glass Card (clean bright glass bg-white/85 + deep emerald text) */
+.bento-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  border-radius: 16px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 10px 30px -10px rgba(7, 40, 28, 0.12),
+    0 2px 6px -1px rgba(7, 40, 28, 0.05);
+  color: #07281c;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.bento-card-interactive {
+  cursor: pointer;
+}
+
+.bento-card-interactive:hover {
+  transform: translateY(-4px);
+  border-color: #bfe0d0;
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow:
+    0 1px 0 #ffffff inset,
+    0 18px 34px -10px rgba(7, 40, 28, 0.20),
+    0 4px 12px -2px rgba(7, 40, 28, 0.08);
 }
 
 .agri-table-wrap {

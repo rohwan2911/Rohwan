@@ -221,15 +221,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [data.schedules]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {role !== 'XNK' && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex bg-[#07281c] p-1 rounded-xl border-2 border-[#186635]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="inline-flex bg-[#07281c]/90 backdrop-blur-md p-1 rounded-full border border-emerald-200/20 shadow-[0_8px_20px_-10px_rgba(7,40,28,0.45)]">
             <button
               type="button"
               onClick={() => setActiveTab('sales')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-                activeTab === 'sales' ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0] hover:text-white'
+              className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all duration-200 cursor-pointer ${
+                activeTab === 'sales'
+                  ? 'bg-[#f4d98a] text-[#07281c] shadow-sm'
+                  : 'text-emerald-50/85 hover:text-white'
               }`}
             >
               Phòng Kinh doanh (Sales)
@@ -237,8 +239,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('xnk')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-                activeTab === 'xnk' ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0] hover:text-white'
+              className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all duration-200 cursor-pointer ${
+                activeTab === 'xnk'
+                  ? 'bg-[#f4d98a] text-[#07281c] shadow-sm'
+                  : 'text-emerald-50/85 hover:text-white'
               }`}
             >
               Phòng XNK &amp; Logistics
@@ -246,7 +250,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           {role === 'SALES' && activeTab === 'xnk' && (
-            <div className="px-3 py-1.5 rounded-xl bg-[#07281c] border border-[#f4d98a] text-[#f4d98a] text-xs font-semibold flex items-center gap-1.5">
+            <div className="px-3 py-1.5 rounded-full bg-[#07281c] border border-[#f4d98a]/70 text-[#f4d98a] text-xs font-semibold flex items-center gap-1.5 shadow-sm">
               <Eye className="w-4 h-4" />
               <span>Chế độ Chỉ xem (Sales theo dõi tiến độ XNK &amp; Cut-offs)</span>
             </div>
@@ -255,50 +259,63 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {activeTab === 'sales' ? (
-        <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="kpi kpi-1" onClick={() => onNavigate('sales-inquiry')}>
-              <div className="text-[11px] font-bold uppercase text-[#d2ebe0]">Chờ XNK Tính giá</div>
-              <div className="text-3xl font-extrabold mt-1 font-mono">{salesMetrics.waiting.length}</div>
-              <div className="text-[11px] text-[#f4d98a] mt-1">Click để mở Danh sách RFQ →</div>
+        <div className="space-y-3.5">
+          {/* Compact Bento KPI Grid (4 floating frosted glass cards) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between" onClick={() => onNavigate('sales-inquiry')}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#0f4a33]">Chờ XNK Tính giá</div>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#16977f] ring-4 ring-[#16977f]/15 shrink-0" />
+              </div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#07281c]">{salesMetrics.waiting.length}</div>
+              <div className="text-[11px] font-semibold text-[#135c3f] mt-1.5 pt-1.5 border-t border-[#bfe0d0]/70">Click để mở Danh sách RFQ →</div>
             </div>
-            <div className="kpi kpi-2" onClick={() => onNavigate('sales-quotation')}>
-              <div className="text-[11px] font-bold uppercase text-[#d2ebe0]">Đã có giá · Chờ báo khách</div>
-              <div className="text-3xl font-extrabold mt-1 font-mono">{salesMetrics.priced.length}</div>
-              <div className="text-[11px] text-[#f4d98a] mt-1">Click để gửi Báo giá →</div>
+            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between" onClick={() => onNavigate('sales-quotation')}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#0f4a33]">Đã có giá · Chờ báo khách</div>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#2f7d3e] ring-4 ring-[#2f7d3e]/15 shrink-0" />
+              </div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#07281c]">{salesMetrics.priced.length}</div>
+              <div className="text-[11px] font-semibold text-[#135c3f] mt-1.5 pt-1.5 border-t border-[#bfe0d0]/70">Click để gửi Báo giá →</div>
             </div>
-            <div className="kpi kpi-3" onClick={() => onNavigate('sales-quotation')}>
-              <div className="text-[11px] font-bold uppercase text-[#fff5d6]">Đã gửi · Chờ phản hồi</div>
-              <div className="text-3xl font-extrabold mt-1 font-mono">{salesMetrics.sent.length}</div>
-              <div className="text-[11px] text-[#fff5d6] mt-1">{salesMetrics.overdueFollowUps.length} đơn quá 72 giờ</div>
+            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between border-[#f4d98a]/80" onClick={() => onNavigate('sales-quotation')}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#6e4e12]">Đã gửi · Chờ phản hồi</div>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#d4a017] ring-4 ring-[#f4d98a]/40 shrink-0" />
+              </div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#6e4e12]">{salesMetrics.sent.length}</div>
+              <div className="text-[11px] font-semibold text-[#9a6e1f] mt-1.5 pt-1.5 border-t border-[#f4d98a]/50">{salesMetrics.overdueFollowUps.length} đơn quá 72 giờ</div>
             </div>
-            <div className="kpi kpi-4" onClick={() => onNavigate('sales-contracts')}>
-              <div className="text-[11px] font-bold uppercase text-[#d2ebe0]">Đã chốt · Chờ ký HĐ</div>
-              <div className="text-3xl font-extrabold mt-1 font-mono">{salesMetrics.confirmed.length}</div>
-              <div className="text-[11px] text-[#f4d98a] mt-1">Theo dõi ký hợp đồng →</div>
+            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between" onClick={() => onNavigate('sales-contracts')}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#0f4a33]">Đã chốt · Chờ ký HĐ</div>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#0f4a33] ring-4 ring-[#0f4a33]/15 shrink-0" />
+              </div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#07281c]">{salesMetrics.confirmed.length}</div>
+              <div className="text-[11px] font-semibold text-[#135c3f] mt-1.5 pt-1.5 border-t border-[#bfe0d0]/70">Theo dõi ký hợp đồng →</div>
             </div>
           </div>
 
           {salesMetrics.overdueFollowUps.length > 0 && (
-            <div className="agri-card p-4 border-l-4 border-l-[#f4d98a]">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-[#f4d98a] mb-2">
-                <AlertCircle className="w-4 h-4" />
+            <div className="bento-card p-3.5 border-l-4 border-l-[#d4a017]">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#6e4e12] mb-2">
+                <AlertCircle className="w-4 h-4 text-[#b45309]" />
                 <span>Cảnh báo Follow-up Báo giá quá 3 ngày (72h) chưa có phản hồi ({salesMetrics.overdueFollowUps.length} đơn)</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {salesMetrics.overdueFollowUps.map((i) => {
                   const cus = data.consignees.find((c) => c.consignee_id === i.consignee_id);
                   return (
-                    <div key={i.order_id} className="agri-card-inner p-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div key={i.order_id} className="rounded-xl bg-[#edf5f0]/90 border border-[#bfe0d0] p-2.5 flex items-center justify-between gap-2 text-xs">
                       <div>
                         <span className="font-mono font-bold text-[#07281c]">{i.order_id}</span> ·{' '}
-                        <span className="font-bold">{cus?.consignee_name || i.consignee_id}</span>
-                        <div className="text-[11px] opacity-80">Ngày gửi: {i.timestamp}</div>
+                        <span className="font-bold text-[#07281c]">{cus?.consignee_name || i.consignee_id}</span>
+                        <div className="text-[11px] text-[#2d4f3d]">Ngày gửi: {i.timestamp}</div>
                       </div>
                       <button
                         type="button"
                         onClick={() => onNavigate('sales-quotation', i.order_id)}
-                        className="agri-btn-primary py-1 px-2.5 text-[11px]"
+                        className="agri-btn-primary py-1 px-3 text-[11px]"
                       >
                         Mở Báo giá
                       </button>
@@ -310,7 +327,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
 
           <div className="agri-table-wrap">
-            <div className="px-4 py-3 bg-[#0f4a33] border-b border-[#186635] flex items-center justify-between">
+            <div className="px-4 py-2.5 bg-[#0f4a33] border-b border-emerald-200/20 flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-[#fff5d6]">5 Yêu cầu Tính giá Gần nhất</h3>
               <button type="button" onClick={() => onNavigate('sales-inquiry')} className="text-xs font-bold text-[#f4d98a] hover:underline cursor-pointer">
                 Xem tất cả →
@@ -357,10 +374,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-3.5">
           {/* Tier 1: 35% Left 2x3 6-Milestone Grid + 65% Right All 6 Cut-offs Countdown Table */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            <div className="lg:col-span-4 grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+            <div className="lg:col-span-4 grid grid-cols-2 gap-2.5">
               {xnkMilestones.map((m, idx) => (
                 <div key={m.stageNum} className={`kpi kpi-${idx + 1} flex flex-col justify-between`}>
                   <div>

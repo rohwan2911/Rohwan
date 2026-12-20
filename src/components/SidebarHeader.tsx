@@ -125,8 +125,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className={`app-sidebar h-screen flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
       <div
-        className={`logo shrink-0 border-b border-[#186635] flex items-center ${
-          collapsed ? 'flex-col gap-2 px-2 py-3' : 'justify-between gap-2.5 px-3.5 py-3.5'
+        className={`logo shrink-0 border-b border-[#186635]/80 flex items-center ${
+          collapsed ? 'flex-col gap-2 px-2 py-2.5' : 'justify-between gap-2 px-3 py-2.5'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -142,24 +142,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <Sprout className="w-5 h-5 text-[#0f4a33]" />
             )}
           </div>
-          <div className="sidebar-hide-collapsed min-w-0 flex-1 pr-3">
+          <div className="sidebar-hide-collapsed min-w-0 flex-1 pr-2">
             <div className="text-[11px] font-extrabold text-[#fff5d6] tracking-normal whitespace-nowrap">
               GREEN AGRI-EXPORTS
             </div>
-            <div className="text-[10.5px] text-[#9bccb8] whitespace-nowrap truncate">Nông Sản Xanh · ERP</div>
+            <div className="text-[10px] text-emerald-200/80 whitespace-nowrap truncate">Nông Sản Xanh · ERP</div>
           </div>
         </div>
         <button
           type="button"
           onClick={onToggleCollapse}
           title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-          className="p-1.5 ml-1 rounded-lg text-[#f4d98a] hover:bg-white/10 shrink-0 cursor-pointer"
+          className="p-1.5 rounded-lg text-[#f4d98a] hover:bg-white/10 shrink-0 cursor-pointer transition-colors"
         >
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
       </div>
 
-      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 space-y-4">
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-3">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
           if (visibleItems.length === 0) return null;
@@ -253,27 +253,27 @@ export const TopHeader: React.FC<HeaderProps> = ({
   onLogout,
 }) => {
   return (
-    <header className="sticky top-0 z-30 sticky-header-bar px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <header className="sticky top-0 z-30 sticky-header-bar px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
       <div className="flex items-center gap-3 min-w-0">
         <div className="whitespace-nowrap">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#07281c]">
             GREEN AGRI-EXPORTS · Hệ thống Xuất khẩu
           </div>
-          <h2 className="text-sm sm:text-base font-extrabold text-[#07281c] truncate">
+          <h2 className="text-sm sm:text-base font-extrabold text-[#07281c] truncate leading-tight">
             {VIEW_TITLES[activeView]}
           </h2>
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 flex-wrap">
-        <div className="relative w-52 sm:w-64">
-          <Search className="w-3.5 h-3.5 text-[#0f4a33] absolute left-2.5 top-1/2 -translate-y-1/2" />
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative w-52 sm:w-60">
+          <Search className="w-3.5 h-3.5 text-[#0f4a33] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={quickSearch}
             onChange={(e) => onQuickSearchChange(e.target.value)}
             placeholder="Tìm nhanh mã đơn, HĐ, khách..."
-            className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border-[1.5px] border-[#186635] bg-[#d7eee4] text-[#0b2418] placeholder-[#1e4231]/65 focus:bg-white outline-none"
+            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full border border-white/85 bg-white/80 backdrop-blur-md text-[#07281c] placeholder-[#1e4231]/65 shadow-[0_6px_16px_-8px_rgba(7,40,28,0.18)] focus:bg-white focus:border-[#0f4a33] outline-none transition-all duration-200"
           />
         </div>
 
@@ -281,13 +281,13 @@ export const TopHeader: React.FC<HeaderProps> = ({
           type="button"
           onClick={onManualRefresh}
           disabled={isSyncing}
-          className="px-2.5 py-1.5 rounded-lg bg-[#0f4a33] hover:bg-[#07281c] text-[#fff5d6] border border-[#186635] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          className="px-3 py-1.5 rounded-full bg-[#0f4a33] hover:bg-[#07281c] hover:-translate-y-0.5 text-[#fff5d6] border border-emerald-200/30 shadow-[0_8px_18px_-8px_rgba(7,40,28,0.4)] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all duration-200"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           <span>{lastSyncedAt ? `Đồng bộ ${lastSyncedAt}` : 'Làm mới'}</span>
         </button>
 
-        <div className="flex items-center gap-2 bg-[#547d59] text-[#fff5d6] border-[1.5px] border-[#186635] rounded-xl px-3 py-1 whitespace-nowrap">
+        <div className="flex items-center gap-2 bg-[#0f4a33]/92 text-[#fff5d6] border border-emerald-200/25 rounded-full pl-3 pr-1.5 py-1 whitespace-nowrap shadow-[0_8px_18px_-8px_rgba(7,40,28,0.38)]">
           <div className="text-right leading-tight">
             <div className="text-xs font-bold">{currentUser.full_name}</div>
             <div className="text-[10px] text-[#f4d98a] font-semibold">
