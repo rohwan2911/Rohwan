@@ -212,9 +212,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dropletSize = 64;
   const dockH = 56;
   const itemCount = flatVisibleItems.length;
-  // protruding logo visible width(~34) + divider(13) + icons(N*44 - 4) + pr-3.5(14) + safety(6)
-  const rawDockW = 34 + 13 + Math.max(0, itemCount * 44 - 4) + 14 + 6;
-  const dockW = Math.min(rawDockW, Math.max(220, viewport.w - 28));
+  // Exact pixel sum:
+  // protruding logo (44 - 10 = 34) + gap(4) + divider(1 + 6 + 6 = 13) + gap(4)
+  // + N icons (N*40 + (N-1)*4) + right pad(14) + borders(2) + breathing buffer(2)
+  const rawDockW = 34 + 4 + 13 + 4 + Math.max(0, itemCount * 44 - 4) + 14 + 4;
+  const dockW = Math.min(rawDockW, Math.round(viewport.w * 0.95));
   const dockLeft = Math.round((viewport.w - dockW) / 2);
   const dockTop = viewport.h - 20 - dockH;
   const dropletBottomLeft = Math.round(viewport.w / 2 - dropletSize / 2);
@@ -472,7 +474,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="w-full h-full flex flex-row items-center gap-1 pl-0 pr-3.5 overflow-visible"
+            className="w-fit max-w-[95vw] h-full flex flex-row items-center gap-1 pl-0 pr-3.5 overflow-visible"
           >
             {/* Left-protruding clickable Company Logo -> expands back to Sidebar */}
             <motion.button
