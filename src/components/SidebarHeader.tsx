@@ -15,7 +15,6 @@ import {
   FileCode2,
   ShieldCheck,
   PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   LogOut,
   Search,
@@ -213,9 +212,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dropletSize = 64;
   const dockH = 56;
   const itemCount = flatVisibleItems.length;
-  // logo(32) + div(13) + icons(N*44 - 4) + div(13) + expand(40) + padX(24)
-  const rawDockW = 32 + 13 + Math.max(0, itemCount * 44 - 4) + 13 + 40 + 24;
-  const dockW = Math.min(rawDockW, Math.max(240, viewport.w - 24));
+  // protruding logo visible width(~34) + divider(13) + icons(N*44 - 4) + pr-3.5(14) + safety(6)
+  const rawDockW = 34 + 13 + Math.max(0, itemCount * 44 - 4) + 14 + 6;
+  const dockW = Math.min(rawDockW, Math.max(220, viewport.w - 28));
   const dockLeft = Math.round((viewport.w - dockW) / 2);
   const dockTop = viewport.h - 20 - dockH;
   const dropletBottomLeft = Math.round(viewport.w / 2 - dropletSize / 2);
@@ -225,20 +224,48 @@ export const Sidebar: React.FC<SidebarProps> = ({
     switch (phase) {
       case 'sidebar':
       case 'sidebar-fade':
-        return { left: 10, top: 10, width: sidebarW, height: sidebarH, borderRadius: 22 };
+        return {
+          left: 10,
+          top: 10,
+          width: sidebarW,
+          height: sidebarH,
+          borderRadius: 22,
+          scaleX: 1,
+          scaleY: 1,
+        };
       case 'droplet-left':
-        return { left: 10, top: 10, width: dropletSize, height: dropletSize, borderRadius: 9999 };
+        // Subtle vertical squash/stretch as droplet forms or arrives at left edge
+        return {
+          left: 10,
+          top: 10,
+          width: dropletSize,
+          height: dropletSize,
+          borderRadius: 9999,
+          scaleX: 0.96,
+          scaleY: 1.05,
+        };
       case 'droplet-bottom':
+        // Slight horizontal stretch during curved flight toward bottom-center
         return {
           left: dropletBottomLeft,
           top: dropletBottomTop,
           width: dropletSize,
           height: dropletSize,
           borderRadius: 9999,
+          scaleX: 1.05,
+          scaleY: 0.95,
         };
       case 'dock':
       case 'dock-fade':
-        return { left: dockLeft, top: dockTop, width: dockW, height: dockH, borderRadius: 9999 };
+        return {
+          left: dockLeft,
+          top: dockTop,
+          width: dockW,
+          height: dockH,
+          borderRadius: 9999,
+          scaleX: 1,
+          scaleY: 1,
+        };
     }
   })();
 
@@ -248,11 +275,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const showCenteredDropletLogo =
     phase === 'sidebar-fade' || phase === 'droplet-left' || phase === 'droplet-bottom' || phase === 'dock-fade';
 
+  // Curved arc trajectory: separate x (easeInOut, slightly slower) & y (easeOut, faster)
+  const shellTransition = isDropletPhase
+    ? {
+        left: { duration: 0.46, ease: [0.42, 0, 0.58, 1] as const },
+        top: { duration: 0.34, ease: [0.16, 1, 0.3, 1] as const },
+        width: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
+        height: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
+        borderRadius: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
+        scaleX: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
+        scaleY: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
+      }
+    : {
+        type: 'spring' as const,
+        stiffness: 260,
+        damping: 22,
+        mass: 0.85,
+      };
+
   return (
     <motion.aside
       initial={false}
       animate={targetBox}
-      transition={NAV_SPRING}
+      transition={shellTransition}
       role="navigation"
       aria-label="Thanh điều hướng chính"
       className={`fixed z-50 select-none ${
@@ -411,19 +456,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </AnimatePresence>
 
-      {/* FLOATING HORIZONTAL DOCK CONTENT (fades & scales in after droplet expands) */}
+      {/* FLOATING HORIZONTAL DOCK CONTENT (ripple reveal left -> right after droplet lands) */}
       <AnimatePresence>
         {showDockContent && (
           <motion.div
             key="dock-content"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.1 } }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full h-full flex flex-row items-center justify-center gap-1 px-3 overflow-visible"
+            variants={{
+              hidden: { opacity: 0 },
+              visible: {
+                opacity: 1,
+                transition: { staggerChildren: 0.025, delayChildren: 0.03 },
+              },
+              exit: { opacity: 0, transition: { duration: 0.1 } },
+            }}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="w-full h-full flex flex-row items-center gap-1 pl-0 pr-3.5 overflow-visible"
           >
-            {/* Brand Logo */}
-            <div className="w-8 h-8 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm mr-0.5">
+            {/* Left-protruding clickable Company Logo -> expands back to Sidebar */}
+            <motion.button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Mở rộng Sidebar"
+              variants={{
+                hidden: { opacity: 0, scale: 0.85, y: 4 },
+                visible: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring', stiffness: 320, damping: 24 } },
+              }}
+              className="dock-item relative -ml-2.5 w-11 h-11 rounded-full bg-white/95 border-2 border-emerald-200/70 hover:border-emerald-300 p-1 flex items-center justify-center shrink-0 shadow-[0_6px_18px_-4px_rgba(7,40,28,0.45)] hover:shadow-[0_0_16px_rgba(110,231,183,0.45)] hover:scale-105 active:scale-95 transition-transform duration-200 cursor-pointer"
+            >
               {!logoError ? (
                 <img
                   src={COMPANY_LOGO_URL}
@@ -432,21 +493,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="w-full h-full rounded-full object-contain"
                 />
               ) : (
-                <Sprout className="w-4 h-4 text-[#0f4a33]" />
+                <Sprout className="w-5 h-5 text-[#0f4a33]" />
               )}
-            </div>
+              <span className="dock-tooltip">Mở rộng Sidebar</span>
+            </motion.button>
 
-            <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
+            <span aria-hidden="true" className="w-[1px] h-6 bg-emerald-300/20 mx-1.5 shrink-0" />
 
-            {/* Horizontal Dock Icons */}
+            {/* Horizontal Dock Icons (staggered ripple reveal left -> right) */}
             {flatVisibleItems.map((item) => {
               const Icon = item.icon;
               const active = activeView === item.id;
               const badgeCount = getBadgeCount(item.id);
 
               return (
-                <button
+                <motion.button
                   key={item.id}
+                  variants={{
+                    hidden: { opacity: 0, scale: 0.85, y: 4 },
+                    visible: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring', stiffness: 320, damping: 24 } },
+                  }}
                   type="button"
                   onClick={() => onNavigate(item.id)}
                   aria-label={item.label}
@@ -469,22 +535,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   )}
                   <span className="dock-tooltip">{item.label}</span>
-                </button>
+                </motion.button>
               );
             })}
-
-            <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
-
-            {/* Expand back to Left Sidebar */}
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label="Mở rộng lại thành Sidebar"
-              className="dock-item relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-[#f4d98a] hover:bg-white/12 cursor-pointer transition-transform duration-200 hover:scale-[1.12] hover:-translate-y-1 active:scale-95"
-            >
-              <PanelLeftOpen className="w-[18px] h-[18px]" />
-              <span className="dock-tooltip">Mở rộng Sidebar</span>
-            </button>
           </motion.div>
         )}
       </AnimatePresence>
