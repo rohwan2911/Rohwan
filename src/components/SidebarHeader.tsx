@@ -1,4 +1,5 @@
 import React from 'react';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   LayoutDashboard,
   FilePlus2,
@@ -22,6 +23,13 @@ import {
 } from 'lucide-react';
 import type { RoleType, SysUser, ViewId } from '../types';
 import { translateDepartment } from '../utils/calculations';
+
+export const NAV_SPRING = {
+  type: 'spring' as const,
+  stiffness: 240,
+  damping: 26,
+  mass: 0.9,
+};
 
 interface NavGroup {
   title: string;
@@ -115,43 +123,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
 }) => {
   const [logoError, setLogoError] = React.useState(false);
-  const navRef = React.useRef<HTMLElement | null>(null);
-  const itemRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
-  const [pill, setPill] = React.useState<{ top: number; height: number; visible: boolean }>({
-    top: 0,
-    height: 38,
-    visible: false,
-  });
-
-  const updatePill = React.useCallback(() => {
-    const navEl = navRef.current;
-    const btnEl = itemRefs.current[activeView];
-    if (!navEl || !btnEl) {
-      setPill((p) => (p.visible ? { ...p, visible: false } : p));
-      return;
-    }
-    const navRect = navEl.getBoundingClientRect();
-    const btnRect = btnEl.getBoundingClientRect();
-    const top = btnRect.top - navRect.top + navEl.scrollTop;
-    const height = btnRect.height || 38;
-    setPill({ top, height, visible: true });
-  }, [activeView]);
-
-  React.useLayoutEffect(() => {
-    updatePill();
-    // Re-sync after group-title max-height transition settles during collapse/expand
-    const t1 = window.setTimeout(updatePill, 180);
-    const t2 = window.setTimeout(updatePill, 420);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [activeView, collapsed, role, updatePill]);
-
-  React.useEffect(() => {
-    window.addEventListener('resize', updatePill);
-    return () => window.removeEventListener('resize', updatePill);
-  }, [updatePill]);
 
   const flatVisibleItems = NAV_GROUPS.flatMap((g) =>
     g.items.filter((it) => role === 'ADMIN' || it.roles.includes(role))
@@ -175,193 +146,250 @@ export const Sidebar: React.FC<SidebarProps> = ({
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
 
-  let staggerIndex = 0;
-
   return (
-    <>
-      <aside className={`app-sidebar flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
-        {/* Brand header — fixed left axis for logo */}
-        <div className="logo shrink-0 border-b border-[#186635]/80 flex items-center justify-between gap-2 pl-[15px] pr-2.5 py-2.5 h-[58px]">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
-              {!logoError ? (
-                <img
-                  src={COMPANY_LOGO_URL}
-                  alt="GREEN AGRI-EXPORTS"
-                  onError={() => setLogoError(true)}
-                  className="w-full h-full rounded-full object-contain"
-                />
-              ) : (
-                <Sprout className="w-5 h-5 text-[#0f4a33]" />
-              )}
-            </div>
-            <div
-              className="sidebar-fluid-label min-w-0 flex-1 overflow-hidden"
-              style={{ '--stagger-i': 0 } as React.CSSProperties}
-            >
-              <div className="text-[11px] font-extrabold text-[#fff5d6] tracking-normal whitespace-nowrap">
-                GREEN AGRI-EXPORTS
-              </div>
-              <div className="text-[10px] text-emerald-200/80 whitespace-nowrap">Nông Sản Xanh · ERP</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            title="Thu gọn thành thanh Dock phía dưới"
-            className="p-1.5 rounded-xl text-[#f4d98a] hover:bg-white/10 active:scale-[0.97] shrink-0 cursor-pointer transition-all duration-200"
-          >
-            <PanelLeftClose className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Navigation list — scrollbar-none keeps icon column dead-straight */}
-        <nav
-          ref={navRef}
-          className="scrollbar-none relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-[11px] py-2 space-y-2.5"
+    <LayoutGroup id="rohwan-nav-morph">
+      {!collapsed ? (
+        <motion.aside
+          key="sidebar-expanded"
+          layoutId="main-navigation-container"
+          transition={NAV_SPRING}
+          style={{ borderRadius: 22 }}
+          className="nav-glass-shell fixed left-[10px] top-[10px] bottom-[10px] w-[248px] z-50 flex flex-col overflow-hidden select-none"
         >
-          {/* Fluid sliding active indicator pill */}
-          <span
-            aria-hidden="true"
-            className="nav-active-pill"
-            style={{
-              transform: `translate3d(0, ${pill.top}px, 0)`,
-              height: `${pill.height}px`,
-              opacity: pill.visible ? 1 : 0,
-            }}
-          />
+          {/* Brand Header */}
+          <div className="shrink-0 border-b border-[#186635]/80 flex items-center justify-between gap-2 pl-[15px] pr-2.5 py-2.5 h-[58px]">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <motion.div
+                layoutId="nav-brand-logo"
+                transition={NAV_SPRING}
+                className="w-9 h-9 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden"
+              >
+                {!logoError ? (
+                  <img
+                    src={COMPANY_LOGO_URL}
+                    alt="GREEN AGRI-EXPORTS"
+                    onError={() => setLogoError(true)}
+                    className="w-full h-full rounded-full object-contain"
+                  />
+                ) : (
+                  <Sprout className="w-5 h-5 text-[#0f4a33]" />
+                )}
+              </motion.div>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.div
+                  key="brand-text"
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -8, transition: { duration: 0.14 } }}
+                  transition={{ duration: 0.24, delay: 0.08 }}
+                  className="min-w-0 flex-1 overflow-hidden"
+                >
+                  <div className="text-[11px] font-extrabold text-[#fff5d6] tracking-normal whitespace-nowrap">
+                    GREEN AGRI-EXPORTS
+                  </div>
+                  <div className="text-[10px] text-emerald-200/80 whitespace-nowrap">Nông Sản Xanh · ERP</div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+            <motion.button
+              layoutId="nav-toggle-btn"
+              transition={NAV_SPRING}
+              type="button"
+              onClick={onToggleCollapse}
+              title="Thu gọn thành thanh Dock phía dưới"
+              className="p-1.5 rounded-xl text-[#f4d98a] hover:bg-white/10 active:scale-[0.95] shrink-0 cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </motion.button>
+          </div>
 
-          {NAV_GROUPS.map((group) => {
-            const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
-            if (visibleItems.length === 0) return null;
-            return (
-              <div key={group.title}>
-                <div className="sidebar-group-title px-[14px] mb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80 whitespace-nowrap">
-                  {group.title}
-                </div>
-                <div className="space-y-1">
-                  {visibleItems.map((item) => {
-                    const Icon = item.icon;
-                    const active = activeView === item.id;
-                    const myStagger = ++staggerIndex;
-                    const badgeCount = getBadgeCount(item.id);
+          {/* Navigation List (scrollbar hidden so icons align strictly straight) */}
+          <nav className="scrollbar-none relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-[11px] py-2 space-y-2.5">
+            {NAV_GROUPS.map((group) => {
+              const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
+              if (visibleItems.length === 0) return null;
+              return (
+                <div key={group.title}>
+                  <motion.div
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                    transition={{ duration: 0.2, delay: 0.06 }}
+                    className="px-[14px] mb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80 whitespace-nowrap"
+                  >
+                    {group.title}
+                  </motion.div>
+                  <div className="space-y-1">
+                    {visibleItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeView === item.id;
+                      const badgeCount = getBadgeCount(item.id);
 
-                    return (
-                      <button
-                        key={item.id}
-                        ref={(el) => {
-                          itemRefs.current[item.id] = el;
-                        }}
-                        type="button"
-                        title={item.label}
-                        onClick={() => onNavigate(item.id)}
-                        className={`nav-item ${active ? 'is-active' : ''}`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span
-                          className="sidebar-fluid-label flex-1 whitespace-nowrap overflow-hidden text-ellipsis"
-                          style={{ '--stagger-i': myStagger } as React.CSSProperties}
+                      return (
+                        <motion.button
+                          key={item.id}
+                          layoutId={`nav-item-${item.id}`}
+                          transition={NAV_SPRING}
+                          type="button"
+                          title={item.label}
+                          onClick={() => onNavigate(item.id)}
+                          className={`relative z-10 flex items-center gap-[11px] w-full h-[38px] pl-[14px] pr-[11px] rounded-[13px] text-[12.5px] font-semibold whitespace-nowrap overflow-hidden cursor-pointer text-left transition-colors ${
+                            active
+                              ? 'text-[#fff5d6]'
+                              : 'text-emerald-50/90 hover:text-[#fff5d6] hover:bg-white/[0.08]'
+                          }`}
                         >
-                          {item.label}
-                        </span>
-                        {badgeCount > 0 && (
-                          <em
-                            className="not-italic sidebar-fluid-label px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0"
-                            style={{ '--stagger-i': myStagger } as React.CSSProperties}
+                          {active && (
+                            <motion.span
+                              layoutId="nav-active-pill"
+                              transition={NAV_SPRING}
+                              aria-hidden="true"
+                              className="absolute inset-0 -z-10 rounded-[13px] bg-gradient-to-br from-[#16977f]/95 to-[#2f7d3e]/95 border border-[#f4d98a]/60 shadow-[0_1px_0_rgba(255,255,255,0.26)_inset,0_8px_18px_-6px_rgba(7,40,28,0.58)]"
+                            />
+                          )}
+                          <motion.span layout="position" transition={NAV_SPRING} className="shrink-0 flex items-center justify-center">
+                            <Icon className="w-4 h-4" />
+                          </motion.span>
+                          <motion.span
+                            initial={{ opacity: 0, x: -8 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -6, transition: { duration: 0.14 } }}
+                            transition={{ duration: 0.22, delay: 0.08 }}
+                            className="flex-1 whitespace-nowrap overflow-hidden text-ellipsis"
                           >
-                            {badgeCount}
-                          </em>
-                        )}
-                      </button>
-                    );
-                  })}
+                            {item.label}
+                          </motion.span>
+                          {badgeCount > 0 && (
+                            <motion.em
+                              initial={{ opacity: 0, scale: 0.8 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                              className="not-italic px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0"
+                            >
+                              {badgeCount}
+                            </motion.em>
+                          )}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
                 </div>
+              );
+            })}
+          </nav>
+
+          {/* Footer User */}
+          <div
+            className="shrink-0 border-t border-[#186635]/80 bg-[#07281c]/65 flex items-center gap-2.5 pl-[17px] pr-3 py-2.5 overflow-hidden"
+            title={`${currentUser.full_name} · ${translateDepartment(currentUser.department)}`}
+          >
+            <div className="w-8 h-8 rounded-full bg-[#16977f] border border-[#f4d98a] text-[#fff5d6] text-xs font-extrabold flex items-center justify-center shrink-0">
+              {initials || 'NS'}
+            </div>
+            <motion.div
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              transition={{ duration: 0.22, delay: 0.08 }}
+              className="min-w-0 flex-1 leading-tight overflow-hidden"
+            >
+              <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
+              <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
+                {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
               </div>
+            </motion.div>
+          </div>
+        </motion.aside>
+      ) : (
+        <motion.nav
+          key="sidebar-dock"
+          layoutId="main-navigation-container"
+          transition={NAV_SPRING}
+          style={{ borderRadius: 9999 }}
+          role="navigation"
+          aria-label="Thanh điều hướng nhanh"
+          className="nav-dock-shell fixed bottom-[18px] left-0 right-0 mx-auto w-fit max-w-[calc(100vw-24px)] z-50 flex flex-row items-center gap-1 px-2.5 py-[7px] overflow-visible select-none"
+        >
+          {/* Brand Logo */}
+          <motion.div
+            layoutId="nav-brand-logo"
+            transition={NAV_SPRING}
+            className="w-8 h-8 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm mr-0.5"
+          >
+            {!logoError ? (
+              <img
+                src={COMPANY_LOGO_URL}
+                alt="GREEN AGRI-EXPORTS"
+                onError={() => setLogoError(true)}
+                className="w-full h-full rounded-full object-contain"
+              />
+            ) : (
+              <Sprout className="w-4 h-4 text-[#0f4a33]" />
+            )}
+          </motion.div>
+
+          <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
+
+          {/* Horizontal Morphing Icons */}
+          {flatVisibleItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeView === item.id;
+            const badgeCount = getBadgeCount(item.id);
+
+            return (
+              <motion.button
+                key={item.id}
+                layoutId={`nav-item-${item.id}`}
+                transition={NAV_SPRING}
+                whileHover={{ scale: 1.15, y: -4 }}
+                whileTap={{ scale: 0.96 }}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-label={item.label}
+                className={`dock-item relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+                  active ? 'text-[#fff5d6]' : 'text-emerald-50/90 hover:text-[#fff5d6] hover:bg-white/10'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="nav-active-pill"
+                    transition={NAV_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-0 -z-10 rounded-full bg-gradient-to-br from-[#16977f] to-[#2f7d3e] border border-[#f4d98a]/65 shadow-[0_1px_0_rgba(255,255,255,0.3)_inset,0_8px_18px_-4px_rgba(22,151,127,0.65)]"
+                  />
+                )}
+                <motion.span layout="position" transition={NAV_SPRING} className="flex items-center justify-center">
+                  <Icon className="w-[18px] h-[18px]" />
+                </motion.span>
+                {badgeCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[9.5px] font-extrabold leading-none flex items-center justify-center shadow">
+                    {badgeCount}
+                  </span>
+                )}
+                <span className="dock-tooltip">{item.label}</span>
+              </motion.button>
             );
           })}
-        </nav>
 
-        {/* Footer user — fixed left axis for avatar */}
-        <div
-          className="me shrink-0 border-t border-[#186635]/80 bg-[#07281c]/70 flex items-center gap-2.5 pl-[17px] pr-3 py-2.5 overflow-hidden"
-          title={`${currentUser.full_name} · ${translateDepartment(currentUser.department)}`}
-        >
-          <div className="w-8 h-8 rounded-full bg-[#16977f] border border-[#f4d98a] text-[#fff5d6] text-xs font-extrabold flex items-center justify-center shrink-0">
-            {initials || 'NS'}
-          </div>
-          <div
-            className="sidebar-fluid-label min-w-0 flex-1 leading-tight overflow-hidden"
-            style={{ '--stagger-i': staggerIndex + 1 } as React.CSSProperties}
+          <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
+
+          {/* Expand back to Left Sidebar */}
+          <motion.button
+            layoutId="nav-toggle-btn"
+            transition={NAV_SPRING}
+            whileHover={{ scale: 1.12, y: -3 }}
+            whileTap={{ scale: 0.95 }}
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Mở rộng lại thành Sidebar"
+            className="dock-item relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-[#f4d98a] hover:bg-white/12 cursor-pointer"
           >
-            <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
-            <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
-              {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* macOS-style Floating Bottom Dock (shown when collapsed) */}
-      <div
-        role="navigation"
-        aria-label="Thanh điều hướng nhanh"
-        className={`floating-bottom-dock select-none ${collapsed ? 'is-visible' : ''}`}
-      >
-        {/* Brand emblem */}
-        <div className="w-8 h-8 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm mr-1">
-          {!logoError ? (
-            <img
-              src={COMPANY_LOGO_URL}
-              alt="GREEN AGRI-EXPORTS"
-              onError={() => setLogoError(true)}
-              className="w-full h-full rounded-full object-contain"
-            />
-          ) : (
-            <Sprout className="w-4 h-4 text-[#0f4a33]" />
-          )}
-        </div>
-
-        <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
-
-        {/* Horizontal Dock icons (borderless when inactive, magnify + tooltip on hover) */}
-        {flatVisibleItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeView === item.id;
-          const badgeCount = getBadgeCount(item.id);
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              aria-label={item.label}
-              className={`dock-item ${active ? 'is-active' : ''}`}
-            >
-              <Icon className="w-[18px] h-[18px]" />
-              {badgeCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[9.5px] font-extrabold leading-none flex items-center justify-center shadow">
-                  {badgeCount}
-                </span>
-              )}
-              <span className="dock-tooltip">{item.label}</span>
-            </button>
-          );
-        })}
-
-        <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
-
-        {/* Expand back to left Sidebar button */}
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label="Mở rộng lại thành Sidebar"
-          className="dock-item text-[#f4d98a]"
-        >
-          <PanelLeftOpen className="w-[18px] h-[18px]" />
-          <span className="dock-tooltip">Mở rộng Sidebar</span>
-        </button>
-      </div>
-    </>
+            <PanelLeftOpen className="w-[18px] h-[18px]" />
+            <span className="dock-tooltip">Mở rộng Sidebar</span>
+          </motion.button>
+        </motion.nav>
+      )}
+    </LayoutGroup>
   );
 };
 

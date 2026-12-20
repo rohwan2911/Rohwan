@@ -52,8 +52,9 @@ import {
   normalizeRole,
   WORKFLOW_STATUS,
 } from './utils/calculations';
+import { motion } from 'framer-motion';
 import { LoginScreen } from './components/LoginScreen';
-import { NAV_GROUPS, Sidebar, TopHeader } from './components/SidebarHeader';
+import { NAV_GROUPS, NAV_SPRING, Sidebar, TopHeader } from './components/SidebarHeader';
 import { DashboardView } from './components/DashboardView';
 import { SalesCrmView } from './components/SalesCrmView';
 import { XnkCostingView } from './components/XnkCostingView';
@@ -281,10 +282,14 @@ export const App: React.FC = () => {
         onNavigate={(v) => handleNavigate(v)}
       />
 
-      <main
-        className={`workspace-main flex-1 min-w-0 h-screen overflow-y-auto overscroll-contain flex flex-col transition-all duration-500 ${
-          sidebarCollapsed ? 'pb-24' : ''
-        }`}
+      <motion.main
+        initial={false}
+        animate={{
+          paddingLeft: sidebarCollapsed ? 0 : 258,
+          paddingBottom: sidebarCollapsed ? 92 : 0,
+        }}
+        transition={NAV_SPRING}
+        className="workspace-main flex-1 min-w-0 h-screen overflow-y-auto overscroll-contain flex flex-col"
       >
         <TopHeader
           currentUser={currentUser}
@@ -537,7 +542,7 @@ export const App: React.FC = () => {
             />
           )}
         </div>
-      </main>
+      </motion.main>
 
       {/* Modals */}
       <DocumentPreviewModal
