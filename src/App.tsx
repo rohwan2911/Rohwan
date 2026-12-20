@@ -54,7 +54,7 @@ import {
 } from './utils/calculations';
 import { motion } from 'framer-motion';
 import { LoginScreen } from './components/LoginScreen';
-import { NAV_GROUPS, NAV_SPRING, Sidebar, TopHeader } from './components/SidebarHeader';
+import { MAIN_TRANSITION, NAV_GROUPS, Sidebar, TopHeader } from './components/SidebarHeader';
 import { DashboardView } from './components/DashboardView';
 import { SalesCrmView } from './components/SalesCrmView';
 import { XnkCostingView } from './components/XnkCostingView';
@@ -288,7 +288,7 @@ export const App: React.FC = () => {
           paddingLeft: sidebarCollapsed ? 0 : 258,
           paddingBottom: sidebarCollapsed ? 92 : 0,
         }}
-        transition={NAV_SPRING}
+        transition={MAIN_TRANSITION}
         className="workspace-main flex-1 min-w-0 h-screen overflow-y-auto overscroll-contain flex flex-col"
       >
         <TopHeader
