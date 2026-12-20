@@ -260,53 +260,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {activeTab === 'sales' ? (
         <div className="space-y-3.5">
-          {/* Compact Bento KPI Grid (4 floating frosted glass cards) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between" onClick={() => onNavigate('sales-inquiry')}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-[#0f4a33]">Chờ XNK Tính giá</div>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#16977f] ring-4 ring-[#16977f]/15 shrink-0" />
-              </div>
-              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#07281c]">{salesMetrics.waiting.length}</div>
-              <div className="text-[11px] font-semibold text-[#135c3f] mt-1.5 pt-1.5 border-t border-[#bfe0d0]/70">Click để mở Danh sách RFQ →</div>
+          {/* Unified Jewel Glass Bento KPI Grid (matches XNK tab style) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
+            <div className="kpi kpi-1 flex flex-col justify-between" onClick={() => onNavigate('sales-inquiry')}>
+              <div className="text-[11px] font-bold uppercase text-[#d2ebe0]">Chờ XNK Tính giá</div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#f4d98a]">{salesMetrics.waiting.length}</div>
+              <div className="text-[11px] text-[#fff5d6]/90 mt-1.5">Click để mở Danh sách RFQ →</div>
             </div>
-            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between" onClick={() => onNavigate('sales-quotation')}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-[#0f4a33]">Đã có giá · Chờ báo khách</div>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#2f7d3e] ring-4 ring-[#2f7d3e]/15 shrink-0" />
-              </div>
-              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#07281c]">{salesMetrics.priced.length}</div>
-              <div className="text-[11px] font-semibold text-[#135c3f] mt-1.5 pt-1.5 border-t border-[#bfe0d0]/70">Click để gửi Báo giá →</div>
+            <div className="kpi kpi-2 flex flex-col justify-between" onClick={() => onNavigate('sales-quotation')}>
+              <div className="text-[11px] font-bold uppercase text-[#d2ebe0]">Đã có giá · Chờ báo khách</div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#f4d98a]">{salesMetrics.priced.length}</div>
+              <div className="text-[11px] text-[#fff5d6]/90 mt-1.5">Click để gửi Báo giá →</div>
             </div>
-            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between border-[#f4d98a]/80" onClick={() => onNavigate('sales-quotation')}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-[#6e4e12]">Đã gửi · Chờ phản hồi</div>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#d4a017] ring-4 ring-[#f4d98a]/40 shrink-0" />
-              </div>
-              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#6e4e12]">{salesMetrics.sent.length}</div>
-              <div className="text-[11px] font-semibold text-[#9a6e1f] mt-1.5 pt-1.5 border-t border-[#f4d98a]/50">{salesMetrics.overdueFollowUps.length} đơn quá 72 giờ</div>
+            <div className="kpi kpi-3 flex flex-col justify-between" onClick={() => onNavigate('sales-quotation')}>
+              <div className="text-[11px] font-bold uppercase text-[#fff5d6]">Đã gửi · Chờ phản hồi</div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#fff5d6]">{salesMetrics.sent.length}</div>
+              <div className="text-[11px] text-[#fff5d6]/90 mt-1.5">{salesMetrics.overdueFollowUps.length} đơn quá 72 giờ</div>
             </div>
-            <div className="bento-card bento-card-interactive p-3.5 flex flex-col justify-between" onClick={() => onNavigate('sales-contracts')}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-[#0f4a33]">Đã chốt · Chờ ký HĐ</div>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#0f4a33] ring-4 ring-[#0f4a33]/15 shrink-0" />
-              </div>
-              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#07281c]">{salesMetrics.confirmed.length}</div>
-              <div className="text-[11px] font-semibold text-[#135c3f] mt-1.5 pt-1.5 border-t border-[#bfe0d0]/70">Theo dõi ký hợp đồng →</div>
+            <div className="kpi kpi-4 flex flex-col justify-between" onClick={() => onNavigate('sales-contracts')}>
+              <div className="text-[11px] font-bold uppercase text-[#d2ebe0]">Đã chốt · Chờ ký HĐ</div>
+              <div className="text-3xl font-extrabold mt-1.5 font-mono text-[#f4d98a]">{salesMetrics.confirmed.length}</div>
+              <div className="text-[11px] text-[#fff5d6]/90 mt-1.5">Theo dõi ký hợp đồng →</div>
             </div>
           </div>
 
           {salesMetrics.overdueFollowUps.length > 0 && (
-            <div className="bento-card p-3.5 border-l-4 border-l-[#d4a017]">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#6e4e12] mb-2">
-                <AlertCircle className="w-4 h-4 text-[#b45309]" />
+            <div className="agri-card p-3.5 border-l-4 border-l-[#f4d98a]">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#f4d98a] mb-2">
+                <AlertCircle className="w-4 h-4" />
                 <span>Cảnh báo Follow-up Báo giá quá 3 ngày (72h) chưa có phản hồi ({salesMetrics.overdueFollowUps.length} đơn)</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {salesMetrics.overdueFollowUps.map((i) => {
                   const cus = data.consignees.find((c) => c.consignee_id === i.consignee_id);
                   return (
-                    <div key={i.order_id} className="rounded-xl bg-[#edf5f0]/90 border border-[#bfe0d0] p-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div key={i.order_id} className="agri-card-inner p-2.5 flex items-center justify-between gap-2 text-xs">
                       <div>
                         <span className="font-mono font-bold text-[#07281c]">{i.order_id}</span> ·{' '}
                         <span className="font-bold text-[#07281c]">{cus?.consignee_name || i.consignee_id}</span>

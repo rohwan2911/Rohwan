@@ -123,7 +123,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     .join('');
 
   return (
-    <aside className={`app-sidebar h-screen flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
+    <aside className={`app-sidebar flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
       <div
         className={`logo shrink-0 border-b border-[#186635]/80 flex items-center ${
           collapsed ? 'flex-col gap-2 px-2 py-2.5' : 'justify-between gap-2 px-3 py-2.5'
