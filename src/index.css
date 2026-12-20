@@ -104,6 +104,17 @@ html, body, #root {
     0 12px 28px -12px rgba(7, 40, 28, 0.28);
 }
 
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .app-sidebar {
   width: 248px;
   min-width: 248px;
@@ -121,11 +132,16 @@ html, body, #root {
     0 1px 0 rgba(255, 255, 255, 0.16) inset,
     0 20px 44px -14px rgba(7, 40, 28, 0.48),
     0 6px 16px -6px rgba(7, 40, 28, 0.24);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
   transition:
-    width 480ms cubic-bezier(0.16, 1, 0.3, 1),
-    min-width 480ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-radius 480ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: width, min-width;
+    width 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-width 400ms ease;
+  will-change: width, transform, opacity;
 }
 
 .app-sidebar .logo {
@@ -145,21 +161,27 @@ html, body, #root {
   flex-shrink: 0;
 }
 
+/* Smooth glide down & collapse to 0 width so Main Workspace fills 100% width */
 .app-sidebar.is-collapsed {
-  width: 68px;
-  min-width: 68px;
-  border-radius: 24px;
+  width: 0;
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+  border-width: 0;
+  opacity: 0;
+  transform: translate3d(-20px, 48px, 0) scale(0.92);
+  pointer-events: none;
 }
 
-/* Fluid text reveal / collapse (NO display:none so transitions glide smoothly) */
+/* Fluid text reveal */
 .sidebar-fluid-label {
   white-space: nowrap;
   opacity: 1;
   transform: translateX(0);
   transition:
-    opacity 320ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
-  transition-delay: calc(var(--stagger-i, 0) * 24ms);
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--stagger-i, 0) * 20ms);
   will-change: opacity, transform;
 }
 
@@ -167,22 +189,8 @@ html, body, #root {
   opacity: 0;
   transform: translateX(-8px);
   pointer-events: none;
-  transition-duration: 150ms, 180ms;
+  transition-duration: 140ms, 160ms;
   transition-delay: 0ms;
-}
-
-.app-sidebar.is-collapsed .sidebar-group-title {
-  opacity: 0;
-  transform: translateX(-8px);
-  max-height: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-  pointer-events: none;
-  transition:
-    opacity 150ms ease,
-    transform 180ms ease,
-    max-height 320ms cubic-bezier(0.16, 1, 0.3, 1),
-    margin-bottom 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sidebar-group-title {
@@ -192,10 +200,8 @@ html, body, #root {
   max-height: 20px;
   overflow: hidden;
   transition:
-    opacity 320ms cubic-bezier(0.16, 1, 0.3, 1) 40ms,
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 40ms,
-    max-height 400ms cubic-bezier(0.16, 1, 0.3, 1),
-    margin-bottom 400ms cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1) 30ms,
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 30ms;
 }
 
 /* Sliding liquid active indicator pill behind the active nav button */
@@ -213,8 +219,8 @@ html, body, #root {
   pointer-events: none;
   z-index: 0;
   transition:
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    height 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms ease;
   will-change: transform, height;
 }
@@ -232,22 +238,21 @@ html, body, #root {
   font-size: 12.5px;
   font-weight: 600;
   color: rgba(236, 253, 245, 0.90);
+  background: transparent;
   border: 1px solid transparent;
   white-space: nowrap;
   overflow: hidden;
   transition:
     color 180ms ease,
     background-color 180ms ease,
-    border-color 180ms ease,
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
   text-align: left;
 }
 
 .nav-item:hover:not(.is-active) {
-  background: rgba(255, 245, 214, 0.11);
+  background: rgba(255, 245, 214, 0.10);
   color: #fff5d6;
-  border-color: rgba(244, 217, 138, 0.24);
 }
 
 .nav-item:active {
@@ -258,6 +263,103 @@ html, body, #root {
   background: transparent;
   color: #fff5d6;
   border-color: transparent;
+}
+
+/* macOS-style Floating Horizontal Bottom Dock */
+.floating-bottom-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 60;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 9999px;
+  background: rgba(7, 40, 28, 0.90);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(110, 231, 183, 0.25);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.20) inset,
+    0 24px 50px -12px rgba(7, 40, 28, 0.68),
+    0 8px 20px -6px rgba(7, 40, 28, 0.42);
+  transform: translate3d(-50%, 96px, 0) scale(0.88);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.floating-bottom-dock.is-visible {
+  transform: translate3d(-50%, 0, 0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dock-item {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(236, 253, 245, 0.88);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 200ms ease;
+}
+
+.dock-item:hover {
+  transform: translateY(-4px) scale(1.15);
+  color: #fff5d6;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dock-item:active {
+  transform: translateY(-1px) scale(1.04);
+}
+
+.dock-item.is-active {
+  background: linear-gradient(135deg, rgba(22, 151, 127, 0.96) 0%, rgba(47, 125, 62, 0.96) 100%);
+  color: #fff5d6;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.30) inset,
+    0 8px 18px -4px rgba(22, 151, 127, 0.65);
+}
+
+.dock-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(7, 40, 28, 0.95);
+  border: 1px solid rgba(110, 231, 183, 0.30);
+  color: #fff5d6;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 10px 24px -8px rgba(7, 40, 28, 0.65);
+  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dock-item:hover .dock-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 /* Velvety Deep Emerald Glass Cards (keeps AAA contrast for #fff5d6 / #f4d98a text) */

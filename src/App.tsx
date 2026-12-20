@@ -281,7 +281,11 @@ export const App: React.FC = () => {
         onNavigate={(v) => handleNavigate(v)}
       />
 
-      <main className="workspace-main flex-1 min-w-0 h-screen overflow-y-auto overscroll-contain flex flex-col">
+      <main
+        className={`workspace-main flex-1 min-w-0 h-screen overflow-y-auto overscroll-contain flex flex-col transition-all duration-500 ${
+          sidebarCollapsed ? 'pb-24' : ''
+        }`}
+      >
         <TopHeader
           currentUser={currentUser}
           activeView={activeView}

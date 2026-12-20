@@ -153,6 +153,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => window.removeEventListener('resize', updatePill);
   }, [updatePill]);
 
+  const flatVisibleItems = NAV_GROUPS.flatMap((g) =>
+    g.items.filter((it) => role === 'ADMIN' || it.roles.includes(role))
+  );
+
+  const getBadgeCount = (id: ViewId) =>
+    id === 'sales-inquiry'
+      ? pendingQuickLogCount
+      : id === 'sales-quotation'
+      ? pendingQuotationCount
+      : id === 'xnk-pricing'
+      ? pendingPricingCount
+      : id === 'sales-contracts'
+      ? pendingSignCount
+      : 0;
+
   const initials = (currentUser.full_name || 'NS')
     .trim()
     .split(/\s+/)
@@ -163,148 +178,190 @@ export const Sidebar: React.FC<SidebarProps> = ({
   let staggerIndex = 0;
 
   return (
-    <aside className={`app-sidebar flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
-      {/* Brand header — fixed left axis for logo */}
-      <div className="logo shrink-0 border-b border-[#186635]/80 flex items-center justify-between gap-2 pl-[15px] pr-2.5 py-2.5 h-[58px]">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
-            {!logoError ? (
-              <img
-                src={COMPANY_LOGO_URL}
-                alt="GREEN AGRI-EXPORTS"
-                onError={() => setLogoError(true)}
-                className="w-full h-full rounded-full object-contain"
-              />
-            ) : (
-              <Sprout className="w-5 h-5 text-[#0f4a33]" />
-            )}
-          </div>
-          <div
-            className="sidebar-fluid-label min-w-0 flex-1 overflow-hidden"
-            style={{ '--stagger-i': 0 } as React.CSSProperties}
-          >
-            <div className="text-[11px] font-extrabold text-[#fff5d6] tracking-normal whitespace-nowrap">
-              GREEN AGRI-EXPORTS
+    <>
+      <aside className={`app-sidebar flex flex-col overflow-hidden shrink-0 select-none ${collapsed ? 'is-collapsed' : ''}`}>
+        {/* Brand header — fixed left axis for logo */}
+        <div className="logo shrink-0 border-b border-[#186635]/80 flex items-center justify-between gap-2 pl-[15px] pr-2.5 py-2.5 h-[58px]">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+              {!logoError ? (
+                <img
+                  src={COMPANY_LOGO_URL}
+                  alt="GREEN AGRI-EXPORTS"
+                  onError={() => setLogoError(true)}
+                  className="w-full h-full rounded-full object-contain"
+                />
+              ) : (
+                <Sprout className="w-5 h-5 text-[#0f4a33]" />
+              )}
             </div>
-            <div className="text-[10px] text-emerald-200/80 whitespace-nowrap">Nông Sản Xanh · ERP</div>
+            <div
+              className="sidebar-fluid-label min-w-0 flex-1 overflow-hidden"
+              style={{ '--stagger-i': 0 } as React.CSSProperties}
+            >
+              <div className="text-[11px] font-extrabold text-[#fff5d6] tracking-normal whitespace-nowrap">
+                GREEN AGRI-EXPORTS
+              </div>
+              <div className="text-[10px] text-emerald-200/80 whitespace-nowrap">Nông Sản Xanh · ERP</div>
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-          className="p-1.5 rounded-xl text-[#f4d98a] hover:bg-white/10 active:scale-[0.97] shrink-0 cursor-pointer transition-all duration-200"
-          style={collapsed ? { position: 'absolute', opacity: 0, pointerEvents: 'none' } : undefined}
-          aria-hidden={collapsed}
-        >
-          <PanelLeftClose className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Expand trigger positioned cleanly when collapsed */}
-      {collapsed && (
-        <div className="shrink-0 flex items-center pl-[19px] pt-2 pb-1">
           <button
             type="button"
             onClick={onToggleCollapse}
-            title="Mở rộng menu"
-            className="p-1.5 rounded-xl text-[#f4d98a] bg-white/5 hover:bg-white/12 border border-[#f4d98a]/25 active:scale-[0.97] cursor-pointer transition-all duration-200"
+            title="Thu gọn thành thanh Dock phía dưới"
+            className="p-1.5 rounded-xl text-[#f4d98a] hover:bg-white/10 active:scale-[0.97] shrink-0 cursor-pointer transition-all duration-200"
           >
-            <PanelLeftOpen className="w-4 h-4" />
+            <PanelLeftClose className="w-4 h-4" />
           </button>
         </div>
-      )}
 
-      <nav ref={navRef} className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-[11px] py-2 space-y-2.5">
-        {/* Fluid sliding active indicator pill */}
-        <span
-          aria-hidden="true"
-          className="nav-active-pill"
-          style={{
-            transform: `translate3d(0, ${pill.top}px, 0)`,
-            height: `${pill.height}px`,
-            opacity: pill.visible ? 1 : 0,
-          }}
-        />
+        {/* Navigation list — scrollbar-none keeps icon column dead-straight */}
+        <nav
+          ref={navRef}
+          className="scrollbar-none relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-[11px] py-2 space-y-2.5"
+        >
+          {/* Fluid sliding active indicator pill */}
+          <span
+            aria-hidden="true"
+            className="nav-active-pill"
+            style={{
+              transform: `translate3d(0, ${pill.top}px, 0)`,
+              height: `${pill.height}px`,
+              opacity: pill.visible ? 1 : 0,
+            }}
+          />
 
-        {NAV_GROUPS.map((group) => {
-          const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
-          if (visibleItems.length === 0) return null;
-          return (
-            <div key={group.title}>
-              <div className="sidebar-group-title px-[14px] mb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80 whitespace-nowrap">
-                {group.title}
-              </div>
-              <div className="space-y-1">
-                {visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeView === item.id;
-                  const myStagger = ++staggerIndex;
-                  const badgeCount =
-                    item.id === 'sales-inquiry'
-                      ? pendingQuickLogCount
-                      : item.id === 'sales-quotation'
-                      ? pendingQuotationCount
-                      : item.id === 'xnk-pricing'
-                      ? pendingPricingCount
-                      : item.id === 'sales-contracts'
-                      ? pendingSignCount
-                      : 0;
+          {NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
+            if (visibleItems.length === 0) return null;
+            return (
+              <div key={group.title}>
+                <div className="sidebar-group-title px-[14px] mb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80 whitespace-nowrap">
+                  {group.title}
+                </div>
+                <div className="space-y-1">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeView === item.id;
+                    const myStagger = ++staggerIndex;
+                    const badgeCount = getBadgeCount(item.id);
 
-                  return (
-                    <button
-                      key={item.id}
-                      ref={(el) => {
-                        itemRefs.current[item.id] = el;
-                      }}
-                      type="button"
-                      title={item.label}
-                      onClick={() => onNavigate(item.id)}
-                      className={`nav-item ${active ? 'is-active' : ''}`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span
-                        className="sidebar-fluid-label flex-1 whitespace-nowrap overflow-hidden text-ellipsis"
-                        style={{ '--stagger-i': myStagger } as React.CSSProperties}
+                    return (
+                      <button
+                        key={item.id}
+                        ref={(el) => {
+                          itemRefs.current[item.id] = el;
+                        }}
+                        type="button"
+                        title={item.label}
+                        onClick={() => onNavigate(item.id)}
+                        className={`nav-item ${active ? 'is-active' : ''}`}
                       >
-                        {item.label}
-                      </span>
-                      {badgeCount > 0 && (
-                        <em
-                          className="not-italic sidebar-fluid-label px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0"
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span
+                          className="sidebar-fluid-label flex-1 whitespace-nowrap overflow-hidden text-ellipsis"
                           style={{ '--stagger-i': myStagger } as React.CSSProperties}
                         >
-                          {badgeCount}
-                        </em>
-                      )}
-                    </button>
-                  );
-                })}
+                          {item.label}
+                        </span>
+                        {badgeCount > 0 && (
+                          <em
+                            className="not-italic sidebar-fluid-label px-1.5 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[10px] font-extrabold leading-none shrink-0"
+                            style={{ '--stagger-i': myStagger } as React.CSSProperties}
+                          >
+                            {badgeCount}
+                          </em>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </nav>
+            );
+          })}
+        </nav>
 
-      {/* Footer user — fixed left axis for avatar */}
-      <div
-        className="me shrink-0 border-t border-[#186635]/80 bg-[#07281c]/70 flex items-center gap-2.5 pl-[17px] pr-3 py-2.5 overflow-hidden"
-        title={`${currentUser.full_name} · ${translateDepartment(currentUser.department)}`}
-      >
-        <div className="w-8 h-8 rounded-full bg-[#16977f] border border-[#f4d98a] text-[#fff5d6] text-xs font-extrabold flex items-center justify-center shrink-0">
-          {initials || 'NS'}
-        </div>
+        {/* Footer user — fixed left axis for avatar */}
         <div
-          className="sidebar-fluid-label min-w-0 flex-1 leading-tight overflow-hidden"
-          style={{ '--stagger-i': staggerIndex + 1 } as React.CSSProperties}
+          className="me shrink-0 border-t border-[#186635]/80 bg-[#07281c]/70 flex items-center gap-2.5 pl-[17px] pr-3 py-2.5 overflow-hidden"
+          title={`${currentUser.full_name} · ${translateDepartment(currentUser.department)}`}
         >
-          <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
-          <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
-            {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
+          <div className="w-8 h-8 rounded-full bg-[#16977f] border border-[#f4d98a] text-[#fff5d6] text-xs font-extrabold flex items-center justify-center shrink-0">
+            {initials || 'NS'}
+          </div>
+          <div
+            className="sidebar-fluid-label min-w-0 flex-1 leading-tight overflow-hidden"
+            style={{ '--stagger-i': staggerIndex + 1 } as React.CSSProperties}
+          >
+            <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
+            <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
+              {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
+            </div>
           </div>
         </div>
+      </aside>
+
+      {/* macOS-style Floating Bottom Dock (shown when collapsed) */}
+      <div
+        role="navigation"
+        aria-label="Thanh điều hướng nhanh"
+        className={`floating-bottom-dock select-none ${collapsed ? 'is-visible' : ''}`}
+      >
+        {/* Brand emblem */}
+        <div className="w-8 h-8 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm mr-1">
+          {!logoError ? (
+            <img
+              src={COMPANY_LOGO_URL}
+              alt="GREEN AGRI-EXPORTS"
+              onError={() => setLogoError(true)}
+              className="w-full h-full rounded-full object-contain"
+            />
+          ) : (
+            <Sprout className="w-4 h-4 text-[#0f4a33]" />
+          )}
+        </div>
+
+        <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
+
+        {/* Horizontal Dock icons (borderless when inactive, magnify + tooltip on hover) */}
+        {flatVisibleItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeView === item.id;
+          const badgeCount = getBadgeCount(item.id);
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.id)}
+              aria-label={item.label}
+              className={`dock-item ${active ? 'is-active' : ''}`}
+            >
+              <Icon className="w-[18px] h-[18px]" />
+              {badgeCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[9.5px] font-extrabold leading-none flex items-center justify-center shadow">
+                  {badgeCount}
+                </span>
+              )}
+              <span className="dock-tooltip">{item.label}</span>
+            </button>
+          );
+        })}
+
+        <span aria-hidden="true" className="w-px h-6 bg-emerald-200/20 mx-0.5 shrink-0" />
+
+        {/* Expand back to left Sidebar button */}
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          aria-label="Mở rộng lại thành Sidebar"
+          className="dock-item text-[#f4d98a]"
+        >
+          <PanelLeftOpen className="w-[18px] h-[18px]" />
+          <span className="dock-tooltip">Mở rộng Sidebar</span>
+        </button>
       </div>
-    </aside>
+    </>
   );
 };
 
