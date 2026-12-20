@@ -130,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-full bg-[#f6f3e3] border-2 border-[#f4d98a] p-0.5 flex items-center justify-center shrink-0 shadow overflow-hidden">
+          <div className="w-9 h-9 rounded-full bg-white/95 border border-emerald-200/40 p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
             {!logoError ? (
               <img
                 src={COMPANY_LOGO_URL}
@@ -165,7 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           if (visibleItems.length === 0) return null;
           return (
             <div key={group.title}>
-              <div className="sidebar-hide-collapsed px-2.5 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#f4d98a]/80">
+              <div className="sidebar-hide-collapsed px-2.5 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80">
                 {group.title}
               </div>
               <div className="space-y-1">
@@ -256,7 +256,7 @@ export const TopHeader: React.FC<HeaderProps> = ({
     <header className="sticky top-0 z-30 sticky-header-bar px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         <div className="whitespace-nowrap">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0f4a33]">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#07281c]">
             GREEN AGRI-EXPORTS · Hệ thống Xuất khẩu
           </div>
           <h2 className="text-sm sm:text-base font-extrabold text-[#07281c] truncate">

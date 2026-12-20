@@ -1015,7 +1015,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 <Zap className="w-4 h-4 text-[#f4d98a]" />
                 Ghi nhận nhanh Thông tin Khách hàng (Chờ tư vấn)
               </h3>
-              <p className="text-[11px] text-[#d2ebe0]">Lưu nhanh khách tiềm năng trước khi chuyển thành Yêu cầu Tính giá (Full RFQ)</p>
+              <p className="text-[11px] text-emerald-50">Lưu nhanh khách tiềm năng trước khi chuyển thành Yêu cầu Tính giá (Full RFQ)</p>
             </div>
             <button type="button" onClick={() => openFullRfqModal()} className="agri-btn-gold flex items-center gap-1.5">
               <Plus className="w-4 h-4" />
@@ -1025,7 +1025,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
           <form onSubmit={handleSaveQuickCapture} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
             <div ref={quickCompanySuggestRef} className="relative">
-              <label className="block text-[11px] font-bold text-[#fff5d6] mb-1">Tên công ty / Khách *</label>
+              <label className="block text-[11px] font-bold text-white mb-1">Tên công ty / Khách *</label>
               <input
                 value={quickCusName}
                 onFocus={() => setQuickCompanySuggestOpen(true)}
@@ -1077,20 +1077,20 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
               )}
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-[#fff5d6] mb-1">Địa chỉ</label>
+              <label className="block text-[11px] font-bold text-white mb-1">Địa chỉ</label>
               <input value={quickAddress} onChange={(e) => setQuickAddress(e.target.value)} className="agri-input text-xs" placeholder="VD: 1-2-3 Minato-ku, Tokyo, Japan" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-[#fff5d6] mb-1">Người liên hệ</label>
+              <label className="block text-[11px] font-bold text-white mb-1">Người liên hệ</label>
               <input value={quickContact} onChange={(e) => setQuickContact(e.target.value)} className="agri-input text-xs" placeholder="VD: Mr. Kenji Tanaka" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-[#fff5d6] mb-1">Email</label>
+              <label className="block text-[11px] font-bold text-white mb-1">Email</label>
               <input value={quickEmail} onChange={(e) => setQuickEmail(e.target.value)} className="agri-input text-xs" placeholder="VD: buyer@company.com" />
             </div>
             <div ref={quickPickerWrapRef} className="relative">
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-bold text-[#fff5d6]">Ghi chú nhu cầu</label>
+                <label className="block text-[11px] font-bold text-white">Ghi chú nhu cầu</label>
                 {Object.keys(quickSelections).length > 0 && (
                   <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-[#f4d98a] text-[#07281c]">
                     {Object.keys(quickSelections).length} SP
@@ -1137,7 +1137,11 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 </button>
               </div>
             </div>
-            <button type="submit" disabled={quickSaving} className="agri-btn-primary py-2">
+            <button
+              type="submit"
+              disabled={quickSaving}
+              className="py-2 px-4 rounded-full bg-gradient-to-r from-[#10b981] to-[#16a34a] hover:brightness-110 active:translate-y-0 text-white text-[12.5px] font-semibold border border-emerald-200/50 shadow-[0_1px_0_rgba(255,255,255,0.3)_inset,0_8px_18px_-6px_rgba(16,185,129,0.55)] transition-all cursor-pointer disabled:opacity-60"
+            >
               {quickSaving ? 'Loading...' : 'Lưu Ghi nhận nhanh'}
             </button>
           </form>
