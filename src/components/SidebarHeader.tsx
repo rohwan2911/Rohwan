@@ -212,10 +212,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dropletSize = 64;
   const dockH = 56;
   const itemCount = flatVisibleItems.length;
-  // Exact pixel sum:
-  // protruding logo (44 - 10 = 34) + gap(4) + divider(1 + 6 + 6 = 13) + gap(4)
-  // + N icons (N*40 + (N-1)*4) + right pad(14) + borders(2) + breathing buffer(2)
-  const rawDockW = 34 + 4 + 13 + 4 + Math.max(0, itemCount * 44 - 4) + 14 + 4;
+  // Exact pixel sum for smooth droplet -> dock landing:
+  // protruding logo (44 - 10 = 34) + gap(4) + divider(13) + gap(4)
+  // + N icons (N*44 - 4) + pr-3.5(14) + borders/safety(8)
+  const rawDockW = 34 + 4 + 13 + 4 + Math.max(0, itemCount * 44 - 4) + 14 + 8;
   const dockW = Math.min(rawDockW, Math.round(viewport.w * 0.95));
   const dockLeft = Math.round((viewport.w - dockW) / 2);
   const dockTop = viewport.h - 20 - dockH;
@@ -303,12 +303,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       role="navigation"
       aria-label="Thanh điều hướng chính"
       className={`fixed z-50 select-none ${
-        showDockContent ? 'overflow-visible' : 'overflow-hidden'
+        showDockContent
+          ? 'overflow-visible bg-transparent border-0 shadow-none flex items-center justify-center'
+          : 'overflow-hidden'
       } ${
         isDropletPhase
           ? 'bg-[#0d3b29]/80 backdrop-blur-xl border border-emerald-300/40 shadow-[0_8px_32px_rgba(16,185,129,0.28)]'
           : showDockContent
-          ? 'nav-dock-shell'
+          ? ''
           : 'nav-glass-shell'
       }`}
       style={{
@@ -474,7 +476,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="w-fit max-w-[95vw] h-full flex flex-row items-center gap-1 pl-0 pr-3.5 overflow-visible"
+            className="nav-dock-shell rounded-full w-fit max-w-[95vw] h-[56px] flex flex-row items-center gap-1 pl-0 pr-3.5 overflow-visible"
           >
             {/* Left-protruding clickable Company Logo -> expands back to Sidebar */}
             <motion.button
