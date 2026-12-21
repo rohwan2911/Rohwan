@@ -1121,8 +1121,8 @@ export function buildCombinedInsuranceClauseEng(baseCode: string, addonCodes: st
 
 export function computeInsurancePremiumExact(cfValue: number, ratePct: number): number {
   const r = Math.max(0, ratePct) / 100;
-  if (r <= 0 || r >= 1 || cfValue <= 0) return 0;
-  const v = (cfValue * 1.1) / (1 - r);
+  if (r <= 0 || 1.1 * r >= 1 || cfValue <= 0) return 0;
+  const v = (cfValue * 1.1) / (1 - 1.1 * r);
   return Math.round(r * v * 100) / 100;
 }
 

@@ -439,16 +439,31 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                         <div>
                           <button
                             type="button"
-                            onClick={() => openBookingModal(ord)}
+                            onClick={() => {
+                              if (!hasBooking && !paymentGateOk) {
+                                onToast(
+                                  'warning',
+                                  'Vui lòng xác nhận Cổng Thanh toán (Cọc T/T hoặc Checklist L/C MT700) tại màn Hợp đồng trước khi tạo Booking.'
+                                );
+                                return;
+                              }
+                              openBookingModal(ord);
+                            }}
                             className={`keep-btn-style px-3 py-1.5 rounded text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
                               hasBooking
                                 ? 'bg-[#0f4a33] text-[#fff5d6] border border-[#f4d98a]/50'
+                                : !paymentGateOk
+                                ? 'bg-[#8c3b3b]/85 text-white'
                                 : 'bg-[#f4d98a] text-[#07281c]'
                             }`}
                           >
                             {hasBooking ? (
                               <>
                                 <Edit3 className="w-3 h-3" /> Sửa Booking
+                              </>
+                            ) : !paymentGateOk ? (
+                              <>
+                                <Lock className="w-3 h-3" /> Chờ duyệt Cọc/L/C
                               </>
                             ) : (
                               <>
@@ -1229,7 +1244,21 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     }));
   }, [data.schedules, cus?.country]);
 
-  const prodObj = data.products.find((p) => p.sku_code === order.sku_code);
+  const commodityLabel = useMemo(() => {
+    const skus = String(order.sku_code || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (skus.length === 0) return 'Vietnamese Agricultural Products';
+    const names = skus
+      .map((sku) => {
+        const p = data.products.find((x) => x.sku_code.trim().toLowerCase() === sku.toLowerCase());
+        return p?.product_name_eng || p?.product_name_vie || '';
+      })
+      .filter(Boolean);
+    return names.length > 0 ? names.join(', ') : 'Vietnamese Agricultural Products';
+  }, [data.products, order.sku_code]);
+
   const defaultEmailSubject = useMemo(() => {
     const base = `Booking Request - ${order.contract_no} (${order.order_id}) | ${deduplicatePortName(order.pol)} -> ${deduplicatePortName(order.pod)} | ${prop?.container_type || meta.cargo_mode || (isFwd ? 'LCL' : 'FCL')}`;
     if (emailMode === 'REPLY') {
@@ -1242,7 +1271,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
 
   const defaultBookingEmailBody = useMemo(() => {
     const partnerName = meta.fwd_name || (isFwd ? 'Forwarder Operations Team' : 'Carrier Booking Desk');
-    const lines = [
+    const lines: Array<string | null> = [
       `Dear ${partnerName},`,
       '',
       emailMode === 'REPLY'
@@ -1251,26 +1280,26 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
       '',
       `- Shipper: GREEN AGRICULTURAL PRODUCTS EXPORT CO., LTD`,
       `- Contract / Order Ref: ${order.contract_no} / ${order.order_id}`,
-      `- Commodity: ${prodObj?.product_name_eng || prodObj?.product_name_vie || order.sku_code}`,
+      `- Commodity: ${commodityLabel}`,
       `- Net Weight / Volume: ${fmtNumber(order.nw_confirmed_kgs)} KG${prop?.total_cbm ? ` / ${prop.total_cbm} CBM` : ''}`,
       `- Mode / Container Plan: ${prop?.container_type || meta.cargo_mode || (isFwd ? 'LCL via FWD' : 'FCL Direct Carrier')}`,
       `- Route: ${deduplicatePortName(order.pol)} -> ${deduplicatePortName(order.pod)}`,
       `- Target ETD / ETA: ${meta.etd_date || 'ASAP'} / ${meta.eta_date || 'TBC'}`,
-      !isFwd && meta.ves_voy ? `- Requested Vessel / Voyage: ${meta.ves_voy}` : '',
-      !isFwd && meta.empty_pickup_depot ? `- Preferred Empty Pick-up Depot: ${meta.empty_pickup_depot}` : '',
-      !isFwd && meta.cy_dropoff_depot ? `- CY Drop-off: ${meta.cy_dropoff_depot}` : '',
-      isFwd && meta.cfs_warehouse ? `- CFS Warehouse: ${meta.cfs_warehouse}` : '',
-      meta.reefer_temp ? `- Reefer Setting: ${meta.reefer_temp}` : '',
-      meta.booking_note ? `- Remarks / Portal Ref: ${meta.booking_note}` : '',
+      !isFwd && meta.ves_voy ? `- Requested Vessel / Voyage: ${meta.ves_voy}` : null,
+      !isFwd && meta.empty_pickup_depot ? `- Preferred Empty Pick-up Depot: ${meta.empty_pickup_depot}` : null,
+      !isFwd && meta.cy_dropoff_depot ? `- CY Drop-off: ${meta.cy_dropoff_depot}` : null,
+      isFwd && meta.cfs_warehouse ? `- CFS Warehouse: ${meta.cfs_warehouse}` : null,
+      meta.reefer_temp ? `- Reefer Setting: ${meta.reefer_temp}` : null,
+      meta.booking_note ? `- Remarks / Portal Ref: ${meta.booking_note}` : null,
       '',
       'Kindly confirm the vessel/voyage, issue the official Booking Confirmation (Booking Note), and advise all partner-issued Cut-off times (CY/CFS, S/I, VGM, Customs, Draft B/L) along with applicable Free Time (DEM/DET).',
       '',
       'Best regards,',
       'XNK & Logistics Department',
       'GREEN AGRICULTURAL PRODUCTS EXPORT CO., LTD',
-    ].filter((l) => l !== '');
-    return lines.join('\n');
-  }, [meta, isFwd, emailMode, order, prodObj, prop]);
+    ];
+    return lines.filter((l): l is string => l !== null).join('\n');
+  }, [meta, isFwd, emailMode, order, commodityLabel, prop]);
 
   const [emailBodyDraft, setEmailBodyDraft] = useState(defaultBookingEmailBody);
   const [emailBodyEdited, setEmailBodyEdited] = useState(false);

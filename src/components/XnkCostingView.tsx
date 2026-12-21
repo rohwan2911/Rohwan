@@ -1198,6 +1198,13 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       onToast('warning', 'Vui lòng nhập ít nhất 1 container hoặc hàng lẻ LCL.');
       return;
     }
+    if (costing.floorPrice > 0 && costing.finalSelling < costing.floorPrice) {
+      onToast(
+        'warning',
+        `Giá bán (${fmtUSD(costing.finalSelling)}) không được thấp hơn Giá sàn (${fmtUSD(costing.floorPrice)}). Vui lòng điều chỉnh trước khi lưu.`
+      );
+      return;
+    }
     setSaving(true);
     try {
       const syncedProposed = proposedIncoterms.includes(recIncoterm) ? proposedIncoterms : [recIncoterm, ...proposedIncoterms];

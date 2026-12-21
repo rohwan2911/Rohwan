@@ -205,7 +205,7 @@ test.describe('GREEN AGRI-EXPORTS E2E Smoke Suite', () => {
     const telemetry = attachTelemetry(page);
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
-    await page.getByPlaceholder('Nhập email, họ tên hoặc mã nhân viên...').fill('e2e-nonexistent@example.com');
+    await page.getByPlaceholder('Email, họ tên hoặc mã NV...').fill('e2e-nonexistent@example.com');
     await page.locator('input[type="password"]').fill('WrongPassword123!');
     await page.getByRole('button', { name: 'Đăng nhập Hệ thống' }).click();
 
@@ -231,7 +231,7 @@ test.describe('GREEN AGRI-EXPORTS E2E Smoke Suite', () => {
     const telemetry = attachTelemetry(page);
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
-    await page.getByPlaceholder('Nhập email, họ tên hoặc mã nhân viên...').fill('E2E_NO_SUCH_EMP_999');
+    await page.getByPlaceholder('Email, họ tên hoặc mã NV...').fill('E2E_NO_SUCH_EMP_999');
     await page.locator('input[type="password"]').fill('WrongPassword123!');
     await page.getByRole('button', { name: 'Đăng nhập Hệ thống' }).click();
 
@@ -279,7 +279,7 @@ test.describe('GREEN AGRI-EXPORTS E2E Smoke Suite', () => {
     const telemetry = attachTelemetry(page);
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
-    await page.getByPlaceholder('Nhập email, họ tên hoặc mã nhân viên...').fill(E2E_EMAIL);
+    await page.getByPlaceholder('Email, họ tên hoặc mã NV...').fill(E2E_EMAIL);
     await page.locator('input[type="password"]').fill(E2E_PASSWORD);
     await page.getByRole('button', { name: 'Đăng nhập Hệ thống' }).click();
 
@@ -344,20 +344,22 @@ test.describe('GREEN AGRI-EXPORTS E2E Smoke Suite', () => {
     expect(formula).toContain('effOcean');
     expect(formula).toContain('effInsurance');
 
-    // 5c. Check if computeFloorPriceScaled properly scales across E/F/C/D Incoterms
+    // 5c. Check if computeFloorPriceScaled properly scales across E/F/C/D Incoterms & ICC 110% insurance formula
     expect(calcSrc).toContain('export function computeFloorPriceScaled');
     expect(calcSrc).toContain("if (inc === 'EXW' && exw > 0)");
     expect(calcSrc).toContain("if ((inc === 'FOB' || inc === 'FCA' || inc === 'FAS') && fob > 0)");
     expect(calcSrc).toContain("if ((inc === 'CFR' || inc === 'CPT') && cfr > 0)");
     expect(calcSrc).toContain("if (inc === 'CIF' && cif > 0)");
+    expect(calcSrc).toContain('const v = (cfValue * 1.1) / (1 - 1.1 * r);');
+    expect(calcSrc).toContain('if (maxFill20 < 0.55)');
 
     // 5d. Check handleSave validation when finalSelling < floorPrice
     const handleSaveMatch = costingSrc.match(/const handleSave = async \(\) => \{([\s\S]*?)setSaving\(true\);/);
     expect(handleSaveMatch, 'handleSave pre-submit guard block should exist').not.toBeNull();
     const preSubmitGuards = handleSaveMatch![1];
-    expect.soft(
+    expect(
       /floorPrice|finalSelling\s*</.test(preSubmitGuards),
-      'src/components/XnkCostingView.tsx handleSave() is missing floor price validation before saving (only checks selectedOrderId and container/LCL quantity).'
+      'src/components/XnkCostingView.tsx handleSave() must validate floor price before saving.'
     ).toBe(true);
   });
 
@@ -373,9 +375,39 @@ test.describe('GREEN AGRI-EXPORTS E2E Smoke Suite', () => {
     expect(contractsSrc).toContain('meta.lc_chk_21day_pres');
     expect(contractsSrc).toContain('meta.payment_gate_verified');
 
-    // Verify UI blocks advancing to Booking & Đóng hàng when payment gate is unverified
+    // Verify both Contract view AND Booking button enforce paymentGateOk
     expect(contractsSrc).toContain(
       'Vui lòng xác nhận Cổng Thanh toán (Cọc T/T hoặc Checklist L/C MT700) trước khi mở khóa Booking & Đóng hàng.'
     );
+    expect(contractsSrc).toContain('if (!hasBooking && !paymentGateOk)');
+    expect(contractsSrc).toContain('Chờ duyệt Cọc/L/C');
+
+    // Verify Booking email resolves multi-SKU names & keeps blank separator lines
+    expect(contractsSrc).toContain('const commodityLabel = useMemo(');
+    expect(contractsSrc).toContain('.filter((l): l is string => l !== null)');
+  });
+
+  test('7. Data integrity check: ORD/contract_no generation, INQ cleanup & status sync', async () => {
+    const servicePath = path.join(process.cwd(), 'src', 'services', 'supabaseService.ts');
+    const serviceSrc = fs.readFileSync(servicePath, 'utf8');
+    const supabaseLibPath = path.join(process.cwd(), 'src', 'lib', 'supabase.ts');
+    const supabaseLibSrc = fs.readFileSync(supabaseLibPath, 'utf8');
+
+    // ORD-YYYY-XXX fetches fresh IDs from Supabase and checks delete error for retired INQ-
+    expect(serviceSrc).toContain("supabase.from('inquiry_quotation').select('order_id')");
+    expect(serviceSrc).toContain("supabase.from('order_master').select('order_id')");
+    expect(serviceSrc).toContain('const { error: retireErr } = await supabase.from(\'inquiry_quotation\').delete()');
+
+    // contract_no uses fresh max sequence instead of state.orders.length + 1
+    expect(serviceSrc).not.toContain('const seq = state.orders.length + 1;');
+    expect(serviceSrc).toContain("supabase.from('order_master').select('contract_no')");
+
+    // Status sync updates verify errors
+    expect(serviceSrc).toContain('Lỗi đồng bộ trạng thái RFQ khi gửi ký HĐ');
+    expect(serviceSrc).toContain('Lỗi đồng bộ trạng thái RFQ sau khi ký HĐ');
+    expect(serviceSrc).toContain('Lỗi đồng bộ trạng thái hoàn tất RFQ');
+
+    // Vietnamese auth error mapping
+    expect(supabaseLibSrc).toContain('/invalid login credentials/i');
   });
 });

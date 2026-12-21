@@ -85,7 +85,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="login-emerald-bg min-h-[100dvh] flex items-center justify-center p-4">
+    <div className="login-emerald-bg min-h-[100dvh] flex items-center justify-center p-4 sm:py-8 overflow-y-auto">
       <div className="login-glass-card w-full max-w-md rounded-2xl p-5 sm:p-7 text-[#f4f8f5]">
         <div className="flex flex-col items-center text-center mb-5">
           <div className="w-24 h-24 rounded-full bg-[#f6f3e3] border-2 border-[#fde68a] p-1 flex items-center justify-center shadow-lg mb-3 overflow-hidden">
@@ -215,7 +215,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                 type={mode === 'login' ? 'text' : 'email'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={mode === 'login' ? 'Nhập email, họ tên hoặc mã nhân viên...' : 'name@greenagri-vn.com'}
+                placeholder={mode === 'login' ? 'Email, họ tên hoặc mã NV...' : 'name@greenagri-vn.com'}
                 className="agri-input pl-10"
                 autoComplete={mode === 'login' ? 'username' : 'email'}
                 required

@@ -108,7 +108,14 @@ export async function signInWithSupabaseEmail(identifier: string, password: stri
     password,
   });
   if (authErr || !authData.user) {
-    throw new Error(authErr?.message || 'Email/Tên đăng nhập hoặc mật khẩu không chính xác.');
+    const rawMsg = String(authErr?.message || '');
+    if (/invalid login credentials/i.test(rawMsg)) {
+      throw new Error('Email/Tên đăng nhập hoặc mật khẩu không chính xác.');
+    }
+    if (/email not confirmed/i.test(rawMsg)) {
+      throw new Error('Email chưa được xác nhận. Vui lòng kiểm tra hộp thư hoặc liên hệ Quản trị viên.');
+    }
+    throw new Error(rawMsg || 'Email/Tên đăng nhập hoặc mật khẩu không chính xác.');
   }
 
   const userProfile = await fetchSysUserByEmail(resolvedEmail);

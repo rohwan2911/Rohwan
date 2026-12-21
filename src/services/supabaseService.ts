@@ -741,10 +741,18 @@ export async function saveInquiryRecord(
       isUpdateInPlace = true;
     } else {
       const ordRegex = new RegExp(`^ORD-${yyyy}-(\\d+)$`, 'i');
-      const allOfficialIds = [
-        ...state.inquiries.map((i) => i.order_id),
-        ...state.orders.map((o) => o.order_id),
-      ];
+      const [inqIdsRes, ordIdsRes] = await Promise.all([
+        supabase.from('inquiry_quotation').select('order_id'),
+        supabase.from('order_master').select('order_id'),
+      ]);
+      const allOfficialIds = Array.from(
+        new Set([
+          ...state.inquiries.map((i) => i.order_id),
+          ...state.orders.map((o) => o.order_id),
+          ...((inqIdsRes.data || []).map((r: any) => String(r.order_id || ''))),
+          ...((ordIdsRes.data || []).map((r: any) => String(r.order_id || ''))),
+        ].filter(Boolean))
+      );
       const maxOrdSeq = allOfficialIds.reduce((max, id) => {
         const m = String(id || '').match(ordRegex);
         return m ? Math.max(max, parseInt(m[1], 10)) : max;
@@ -810,7 +818,10 @@ export async function saveInquiryRecord(
       }
     }
     if (quickLogIdToRetire && quickLogIdToRetire !== orderId) {
-      await supabase.from('inquiry_quotation').delete().eq('order_id', quickLogIdToRetire);
+      const { error: retireErr } = await supabase.from('inquiry_quotation').delete().eq('order_id', quickLogIdToRetire);
+      if (retireErr) {
+        throw new Error(`Đã tạo ${orderId} nhưng lỗi xóa bản nháp ${quickLogIdToRetire}: ${retireErr.message}`);
+      }
       removeInquiryExtraMeta(quickLogIdToRetire);
     }
   }
@@ -933,8 +944,24 @@ export async function createOrOverwriteContractDraft(
   const yr = new Date().getFullYear();
   let contractNo = existing?.contract_no || '';
   if (!contractNo) {
-    const seq = state.orders.length + 1;
-    contractNo = `SC-${yr}-${String(seq).padStart(3, '0')}/GAE`;
+    const { data: freshContracts } = await supabase.from('order_master').select('contract_no');
+    const allContractNos = Array.from(
+      new Set([
+        ...state.orders.map((o) => String(o.contract_no || '')),
+        ...((freshContracts || []).map((r: any) => String(r.contract_no || ''))),
+      ].filter(Boolean))
+    );
+    const scRegex = new RegExp(`^SC-${yr}-(\\d+)\\/GAE$`, 'i');
+    const maxSeq = allContractNos.reduce((max, no) => {
+      const m = no.match(scRegex);
+      return m ? Math.max(max, parseInt(m[1], 10)) : max;
+    }, 0);
+    let nextSeq = maxSeq + 1;
+    contractNo = `SC-${yr}-${String(nextSeq).padStart(3, '0')}/GAE`;
+    while (allContractNos.includes(contractNo)) {
+      nextSeq += 1;
+      contractNo = `SC-${yr}-${String(nextSeq).padStart(3, '0')}/GAE`;
+    }
   }
 
   const row: OrderMaster = {
@@ -1003,7 +1030,8 @@ export async function sendContractToSalesForSigning(order: OrderMaster): Promise
     { ...order, fulfillment_status: nextStatus },
     { sent_to_sales: true, exact_fulfillment_status: WORKFLOW_6_STAGES[1] }
   );
-  await supabase.from('inquiry_quotation').update({ inquiry_status: nextStatus }).eq('order_id', order.order_id);
+  const { error } = await supabase.from('inquiry_quotation').update({ inquiry_status: nextStatus }).eq('order_id', order.order_id);
+  if (error) throw new Error(`Lỗi đồng bộ trạng thái RFQ khi gửi ký HĐ: ${error.message}`);
 }
 
 export async function confirmBuyerSignedContract(order: OrderMaster): Promise<void> {
@@ -1013,7 +1041,8 @@ export async function confirmBuyerSignedContract(order: OrderMaster): Promise<vo
     { ...order, fulfillment_status: stage3 },
     { is_locked: true, signed_date: todayIsoDate(), sent_to_sales: false, exact_fulfillment_status: stage3 }
   );
-  await supabase.from('inquiry_quotation').update({ inquiry_status: WORKFLOW_STATUS.CONTRACT_CREATED }).eq('order_id', order.order_id);
+  const { error } = await supabase.from('inquiry_quotation').update({ inquiry_status: WORKFLOW_STATUS.CONTRACT_CREATED }).eq('order_id', order.order_id);
+  if (error) throw new Error(`Lỗi đồng bộ trạng thái RFQ sau khi ký HĐ: ${error.message}`);
 }
 
 export async function advanceContractMilestone(order: OrderMaster, nextStatus: string): Promise<void> {
@@ -1023,7 +1052,8 @@ export async function advanceContractMilestone(order: OrderMaster, nextStatus: s
     { exact_fulfillment_status: nextStatus, is_locked: true }
   );
   if (nextStatus === COMPLETED_ORDER_STATUS) {
-    await supabase.from('inquiry_quotation').update({ inquiry_status: COMPLETED_ORDER_STATUS }).eq('order_id', order.order_id);
+    const { error } = await supabase.from('inquiry_quotation').update({ inquiry_status: COMPLETED_ORDER_STATUS }).eq('order_id', order.order_id);
+    if (error) throw new Error(`Lỗi đồng bộ trạng thái hoàn tất RFQ: ${error.message}`);
   }
 }
 
