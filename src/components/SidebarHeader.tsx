@@ -25,9 +25,9 @@ import { translateDepartment } from '../utils/calculations';
 
 export const NAV_SPRING = {
   type: 'spring' as const,
-  stiffness: 220,
-  damping: 28,
-  mass: 0.85,
+  stiffness: 250,
+  damping: 26,
+  mass: 0.9,
 };
 
 export const MAIN_TRANSITION = {
@@ -219,6 +219,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dockW = Math.min(rawDockW, Math.round(viewport.w * 0.95));
   const dockLeft = Math.round((viewport.w - dockW) / 2);
   const dockTop = viewport.h - 20 - dockH;
+  const dropletLeftX = 16;
+  const dropletLeftTop = Math.round(viewport.h / 2 - dropletSize / 2);
   const dropletBottomLeft = Math.round(viewport.w / 2 - dropletSize / 2);
   const dropletBottomTop = viewport.h - 20 - dropletSize;
 
@@ -236,10 +238,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           scaleY: 1,
         };
       case 'droplet-left':
-        // Subtle vertical squash/stretch as droplet forms or arrives at left edge
+        // Symmetrical vertical-center pivot on the left edge (never shoots up to top: 0)
         return {
-          left: 10,
-          top: 10,
+          left: dropletLeftX,
+          top: dropletLeftTop,
           width: dropletSize,
           height: dropletSize,
           borderRadius: 9999,
@@ -277,23 +279,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const showCenteredDropletLogo =
     phase === 'sidebar-fade' || phase === 'droplet-left' || phase === 'droplet-bottom' || phase === 'dock-fade';
 
-  // Curved arc trajectory: separate x (easeInOut, slightly slower) & y (easeOut, faster)
+  // Symmetrical curved arc trajectory: separate x (easeInOut) & y (easeOut) in both directions
   const shellTransition = isDropletPhase
     ? {
-        left: { duration: 0.46, ease: [0.42, 0, 0.58, 1] as const },
+        left: { duration: 0.44, ease: [0.42, 0, 0.58, 1] as const },
         top: { duration: 0.34, ease: [0.16, 1, 0.3, 1] as const },
-        width: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
-        height: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
-        borderRadius: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
-        scaleX: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
-        scaleY: { type: 'spring' as const, stiffness: 260, damping: 22, mass: 0.85 },
+        width: NAV_SPRING,
+        height: NAV_SPRING,
+        borderRadius: NAV_SPRING,
+        scaleX: NAV_SPRING,
+        scaleY: NAV_SPRING,
       }
-    : {
-        type: 'spring' as const,
-        stiffness: 260,
-        damping: 22,
-        mass: 0.85,
-      };
+    : NAV_SPRING;
 
   return (
     <motion.aside
@@ -352,7 +349,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.24, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className="w-[248px] h-full flex flex-col overflow-hidden"
           >
             {/* Brand Header */}
