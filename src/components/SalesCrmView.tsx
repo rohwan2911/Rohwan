@@ -1151,8 +1151,8 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
         {/* Full RFQ Modal */}
         {rfqModalOpen && (
-          <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto text-[#f4f8f5]">
+          <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-4xl max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] mobile-safe-bottom">
               <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex items-center justify-between">
                 <h3 className="text-base font-extrabold text-[#fff5d6]">
                   {editingOrderId
@@ -1916,8 +1916,8 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
           const fuExtra = proposalMetaMap[followUpOrderId];
           const fuRef = cleanQuoteNoForCustomer(fuExtra?.quotation_no || '', followUpOrderId);
           return (
-            <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden text-[#f4f8f5]">
+            <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-xl max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] mobile-safe-bottom">
                 <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex items-start justify-between gap-4">
                   <div>
                     <h4 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-1.5">
@@ -2041,8 +2041,8 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
         })()}
 
         {repriceOrderId && (
-          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-md p-5 text-[#f4f8f5] space-y-3">
+          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3 mobile-safe-bottom">
               <h4 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-1.5">
                 <RotateCcw className="w-4 h-4 text-[#f4d98a]" /> Yêu cầu XNK Tính giá lại ({repriceOrderId})
               </h4>
@@ -2280,8 +2280,8 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
           const depOrd = data.orders.find((o) => o.order_id === depositOrderId);
           if (!depOrd) return null;
           return (
-            <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden text-[#f4f8f5]">
+            <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] mobile-safe-bottom">
                 <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex items-start justify-between gap-4">
                   <div>
                     <h4 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-1.5">
@@ -2552,8 +2552,8 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
       </div>
 
       {cusModalOpen && cusForm && (
-        <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-          <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-xl p-5 text-[#f4f8f5] space-y-3 text-xs">
+        <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-xl max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3 text-xs mobile-safe-bottom">
             <h4 className="text-base font-extrabold text-[#fff5d6]">{cusIsEdit ? 'Cập nhật Khách hàng' : 'Thêm Khách hàng Mới'}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

@@ -2866,7 +2866,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             onClick={(e) => {
               if (e.target === e.currentTarget) setMultiFwdModalOpen(false);
             }}
-            className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+            className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5"
           >
             <div
               style={{ fontFamily: "'Be Vietnam Pro', 'Segoe UI', sans-serif" }}

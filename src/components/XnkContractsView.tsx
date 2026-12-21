@@ -917,8 +917,8 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
   }, [data.schedules, cus?.country]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-      <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto text-[#f4f8f5]">
+    <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-3xl max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] mobile-safe-bottom">
         <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex items-center justify-between">
           <div>
             <h4 className="text-sm sm:text-base font-extrabold text-[#fff5d6] flex items-center gap-2">
@@ -1320,8 +1320,8 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto text-[#f4f8f5] shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-3xl max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] shadow-2xl mobile-safe-bottom">
         <div className="px-5 py-3.5 bg-[#0f4a33] border-b border-[#186635] flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">

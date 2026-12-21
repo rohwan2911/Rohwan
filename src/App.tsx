@@ -54,7 +54,7 @@ import {
 } from './utils/calculations';
 import { motion } from 'framer-motion';
 import { LoginScreen } from './components/LoginScreen';
-import { MAIN_TRANSITION, NAV_GROUPS, Sidebar, TopHeader } from './components/SidebarHeader';
+import { MAIN_TRANSITION, MobileDrawer, MobileHeader, NAV_GROUPS, Sidebar, TopHeader } from './components/SidebarHeader';
 import { DashboardView } from './components/DashboardView';
 import { SalesCrmView } from './components/SalesCrmView';
 import { XnkCostingView } from './components/XnkCostingView';
@@ -99,6 +99,7 @@ export const App: React.FC = () => {
       return false;
     }
   });
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState('');
@@ -262,7 +263,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="workspace-shell flex h-screen overflow-hidden">
+    <div className="workspace-shell flex h-[100dvh] min-h-[100dvh] overflow-hidden overflow-x-hidden">
       <Sidebar
         currentUser={currentUser}
         role={role}
@@ -282,6 +283,25 @@ export const App: React.FC = () => {
         onNavigate={(v) => handleNavigate(v)}
       />
 
+      <MobileDrawer
+        open={mobileDrawerOpen}
+        currentUser={currentUser}
+        role={role}
+        activeView={activeView}
+        pendingQuickLogCount={pendingQuickLogCount}
+        pendingQuotationCount={pendingQuotationCount}
+        pendingPricingCount={pendingPricingCount}
+        pendingSignCount={pendingSignCount}
+        onClose={() => setMobileDrawerOpen(false)}
+        onNavigate={(v) => handleNavigate(v)}
+        onLogout={async () => {
+          await signOutSupabase();
+          setCurrentUser(null);
+          setActiveView('dashboard');
+          setData(EMPTY_DATA);
+        }}
+      />
+
       <motion.main
         initial={false}
         animate={{
@@ -289,8 +309,21 @@ export const App: React.FC = () => {
           paddingBottom: sidebarCollapsed ? 92 : 0,
         }}
         transition={MAIN_TRANSITION}
-        className="workspace-main flex-1 min-w-0 h-screen overflow-y-auto overscroll-contain flex flex-col"
+        className="workspace-main flex-1 min-w-0 h-[100dvh] min-h-[100dvh] overflow-y-auto overflow-x-hidden overscroll-contain flex flex-col"
       >
+        <MobileHeader
+          currentUser={currentUser}
+          isSyncing={isSyncing}
+          onOpenMenu={() => setMobileDrawerOpen(true)}
+          onManualRefresh={() => syncData({ silent: false })}
+          onLogout={async () => {
+            await signOutSupabase();
+            setCurrentUser(null);
+            setActiveView('dashboard');
+            setData(EMPTY_DATA);
+          }}
+        />
+
         <TopHeader
           currentUser={currentUser}
           activeView={activeView}
@@ -307,7 +340,7 @@ export const App: React.FC = () => {
           }}
         />
 
-        <div className="flex-1 p-4 sm:p-5">
+        <div className="flex-1 p-3 sm:p-4 md:p-5">
           {activeView === 'dashboard' && (
             <DashboardView
               data={data}

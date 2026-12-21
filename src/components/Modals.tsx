@@ -878,8 +878,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-      <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-[#f4f8f5]">
+    <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden text-[#f4f8f5] mobile-safe-bottom">
         <div className="px-4 py-3 bg-[#0f4a33] border-b-2 border-[#186635] space-y-2.5">
           <div
             style={{
@@ -2061,8 +2061,8 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
   const stageNum = order ? getOrderStage6Number(order, meta) : prop ? 1 : 1;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[88vh] overflow-y-auto text-[#f4f8f5]">
+    <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-3xl max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] mobile-safe-bottom">
         <div className="px-5 py-3.5 bg-[#0f4a33] border-b-2 border-[#186635] flex items-center justify-between">
           <div>
             <div className="text-xs font-mono text-[#f4d98a] font-bold">{orderId} {order ? `· ${order.contract_no}` : ''}</div>
@@ -2180,8 +2180,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[60] bg-[#07281c]/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-md p-5 text-[#f4f8f5]">
+    <div className="fixed inset-0 z-[60] bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-md p-5 text-[#f4f8f5] mobile-safe-bottom">
         <h4 className="text-base font-extrabold text-[#fff5d6] mb-2">{title}</h4>
         <p className="text-xs text-[#e2f2eb] leading-relaxed mb-5">{message}</p>
         <div className="flex justify-end gap-2">

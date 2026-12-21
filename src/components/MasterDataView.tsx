@@ -750,8 +750,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
 
         {prodModal.open && prodModal.rows.length > 0 && (
-          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 text-[#f4f8f5] space-y-3.5 text-xs">
+          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-3xl max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3.5 text-xs mobile-safe-bottom">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-base font-extrabold text-[#fff5d6]">
@@ -1347,8 +1347,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
 
         {schModal.open && schModal.rows.length > 0 && (
-          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-5 text-[#f4f8f5] space-y-3.5 text-xs">
+          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-4xl max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3.5 text-xs mobile-safe-bottom">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-extrabold text-[#fff5d6]">
                   {schModal.isEdit
@@ -2006,8 +2006,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
 
         {rateModal.open && rateModal.rows.length > 0 && (
-          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 text-[#f4f8f5] space-y-3.5 text-xs">
+          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-3xl max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3.5 text-xs mobile-safe-bottom">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-base font-extrabold text-[#fff5d6]">
@@ -2865,8 +2865,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
         {/* Add / Edit Template Modal */}
         {tplModal.open && tplModal.form && (
-          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 text-[#f4f8f5] space-y-3 text-xs">
+          <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3 text-xs mobile-safe-bottom">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-base font-extrabold text-[#fff5d6]">
                   {tplModal.isEdit ? 'Cập nhật Phôi mẫu Chứng từ (.docx)' : 'Thêm Phôi mẫu Chứng từ (.docx)'}
@@ -3177,8 +3177,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
         {/* Interactive #-Marker AI Smart-Fill & Manual Tag Review Modal */}
         {tagEditor && tagEditor.open && (
-          <div className="fixed inset-0 z-[60] bg-[#07281c]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-            <div className="bg-[#547d59] border-2 border-[#186635] rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-[#f4f8f5]">
+          <div className="fixed inset-0 z-[60] bg-[#07281c]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5">
+            <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden text-[#f4f8f5] mobile-safe-bottom">
               {/* Header */}
               <div className="px-4 py-3 bg-[#0f4a33] border-b-2 border-[#186635] flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -3678,8 +3678,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
       </div>
       {usrModal.open && usrModal.form && (
-        <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-center justify-center p-4">
-          <div className="relative bg-[#547d59] border-2 border-[#186635] rounded-2xl w-full max-w-lg p-5 text-[#f4f8f5] space-y-3 text-xs overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-[#07281c]/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="relative bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain p-5 text-[#f4f8f5] space-y-3 text-xs mobile-safe-bottom">
             {usrSaving && (
               <div className="absolute inset-0 z-30 bg-[#07281c]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-6 text-center">
                 <div className="p-3.5 rounded-2xl bg-[#0f4a33] border-2 border-[#f4d98a]/70 shadow-2xl flex flex-col items-center gap-2.5">

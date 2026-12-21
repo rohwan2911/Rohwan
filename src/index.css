@@ -34,7 +34,9 @@ html, body, #root {
   margin: 0;
   padding: 0;
   height: 100%;
+  min-height: 100dvh;
   overflow: hidden;
+  overflow-x: hidden;
   background-color: var(--workspace);
   color: #07281c;
   -webkit-font-smoothing: antialiased;
@@ -51,8 +53,12 @@ html, body, #root {
 ::-webkit-scrollbar-thumb:hover { background: #07281c; }
 
 .login-emerald-bg {
-  height: 100vh;
+  min-height: 100dvh;
+  height: 100dvh;
   overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
   background:
     radial-gradient(circle at 16% 20%, rgba(22, 151, 127, 0.42) 0%, transparent 50%),
     radial-gradient(circle at 84% 78%, rgba(106, 166, 63, 0.30) 0%, transparent 52%),
@@ -60,7 +66,7 @@ html, body, #root {
 }
 
 .login-glass-card {
-  background: linear-gradient(155deg, rgba(15, 74, 51, 0.84) 0%, rgba(11, 58, 39, 0.88) 100%);
+  background: linear-gradient(155deg, rgba(15, 74, 51, 0.88) 0%, rgba(11, 58, 39, 0.92) 100%);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(235, 248, 242, 0.28);
@@ -77,16 +83,21 @@ html, body, #root {
     radial-gradient(at 92% 96%, rgba(7, 40, 28, 0.34) 0px, transparent 50%),
     radial-gradient(at 8% 88%, rgba(22, 151, 127, 0.28) 0px, transparent 48%),
     radial-gradient(at 52% 45%, rgba(196, 223, 210, 0.42) 0px, transparent 58%);
-  height: 100vh;
+  min-height: 100dvh;
+  height: 100dvh;
   overflow: hidden;
+  overflow-x: hidden;
   display: flex;
 }
 
 .workspace-main {
   flex: 1 1 0%;
   min-width: 0;
-  height: 100vh;
+  min-height: 100dvh;
+  height: 100dvh;
   overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
@@ -650,3 +661,45 @@ html, body, #root {
     animation-duration: 0.01ms !important;
   }
 }
+
+.agri-table-scroll,
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+  .workspace-main {
+    padding-left: 0 !important;
+    padding-bottom: max(16px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .agri-input,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+
+  .agri-btn-primary,
+  .agri-btn-gold {
+    min-height: 44px;
+  }
+
+  .kpi:hover {
+    transform: none;
+  }
+
+  .kpi-popover {
+    display: none !important;
+  }
+
+  .mobile-safe-top {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .mobile-safe-bottom {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+

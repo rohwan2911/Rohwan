@@ -752,11 +752,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="space-y-3.5">
       {role !== 'XNK' && (
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="inline-flex bg-[#07281c] p-1 rounded-full border border-emerald-200/25 shadow-[0_6px_16px_-10px_rgba(7,40,28,0.45)]">
+          <div className="inline-flex flex-wrap max-w-full bg-[#07281c] p-1 rounded-2xl sm:rounded-full border border-emerald-200/25 shadow-[0_6px_16px_-10px_rgba(7,40,28,0.45)] gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('sales')}
-              className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors duration-150 cursor-pointer ${
+              className={`px-3.5 sm:px-4 py-1.5 min-h-[38px] rounded-full text-xs font-extrabold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 activeTab === 'sales'
                   ? 'bg-[#f4d98a] text-[#07281c] shadow-sm'
                   : 'text-emerald-50/85 hover:text-white'
@@ -767,7 +767,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('xnk')}
-              className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors duration-150 cursor-pointer ${
+              className={`px-3.5 sm:px-4 py-1.5 min-h-[38px] rounded-full text-xs font-extrabold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 activeTab === 'xnk'
                   ? 'bg-[#f4d98a] text-[#07281c] shadow-sm'
                   : 'text-emerald-50/85 hover:text-white'
@@ -1750,11 +1750,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {selectedQuickLogDetails &&
         createPortal(
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
             onClick={() => setSelectedQuickLog(null)}
           >
             <div
-              className="w-full max-w-xl rounded-2xl bg-[#edf5f0] border border-white/90 shadow-[0_24px_56px_-12px_rgba(7,40,28,0.45)] overflow-hidden flex flex-col max-h-[90vh]"
+              className="w-full max-w-[100vw] sm:max-w-xl rounded-t-2xl sm:rounded-2xl bg-[#edf5f0] border border-white/90 shadow-[0_24px_56px_-12px_rgba(7,40,28,0.45)] overflow-hidden flex flex-col max-h-[92dvh]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="px-5 py-3.5 bg-[#0f4a33] text-[#fff5d6] flex items-center justify-between gap-3">
@@ -1877,7 +1877,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="px-5 py-3.5 bg-white/95 border-t border-[#0f4a33]/15 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="px-4 sm:px-5 py-3 bg-white/95 border-t border-[#0f4a33]/15 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0 mobile-safe-bottom">
                 <button
                   type="button"
                   onClick={() => {
@@ -1895,7 +1895,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       );
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8c3b3b] hover:bg-[#732e2e] text-white text-xs font-extrabold transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-[#8c3b3b] hover:bg-[#732e2e] text-white text-xs font-extrabold transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Xóa / Không chốt
@@ -1907,7 +1907,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     setSelectedQuickLog(null);
                     onNavigate('sales-inquiry', targetId);
                   }}
-                  className="agri-btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-xs"
+                  className="agri-btn-primary inline-flex items-center justify-center gap-1.5 px-5 py-2 min-h-[44px] text-xs"
                 >
                   <span>Chuyển sang Tạo RFQ</span>
                   <ArrowRight className="w-3.5 h-3.5" />

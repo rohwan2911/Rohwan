@@ -19,6 +19,8 @@ import {
   LogOut,
   Search,
   Sprout,
+  Menu,
+  X,
 } from 'lucide-react';
 import type { RoleType, SysUser, ViewId } from '../types';
 import { translateDepartment } from '../utils/calculations';
@@ -321,8 +323,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       aria-label="Thanh điều hướng chính"
       className={`fixed z-50 select-none ${
         showDockContent
-          ? 'overflow-visible bg-transparent border-0 shadow-none flex items-center justify-center'
-          : 'overflow-hidden'
+          ? 'hidden md:flex overflow-visible bg-transparent border-0 shadow-none items-center justify-center'
+          : 'hidden md:block overflow-hidden'
       } ${
         isDropletPhase
           ? 'bg-[#0d3b29]/80 backdrop-blur-xl border border-emerald-300/40 shadow-[0_8px_32px_rgba(16,185,129,0.28)]'
@@ -588,7 +590,7 @@ export const TopHeader: React.FC<HeaderProps> = ({
   onLogout,
 }) => {
   return (
-    <header className="sticky top-0 z-30 sticky-header-bar px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
+    <header className="hidden md:flex sticky top-0 z-30 sticky-header-bar px-4 py-2 flex-wrap items-center justify-between gap-2.5">
       <div className="flex items-center gap-3 min-w-0">
         <div className="whitespace-nowrap">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#07281c]">
@@ -608,7 +610,7 @@ export const TopHeader: React.FC<HeaderProps> = ({
             value={quickSearch}
             onChange={(e) => onQuickSearchChange(e.target.value)}
             placeholder="Tìm nhanh mã đơn, HĐ, khách..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full border border-white/85 bg-white/80 backdrop-blur-md text-[#07281c] placeholder-[#1e4231]/65 shadow-[0_6px_16px_-8px_rgba(7,40,28,0.18)] focus:bg-white focus:border-[#0f4a33] outline-none transition-all duration-200"
+            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full border border-white/85 bg-white/85 text-[#07281c] placeholder-[#1e4231]/65 shadow-[0_6px_16px_-8px_rgba(7,40,28,0.18)] focus:bg-white focus:border-[#0f4a33] outline-none transition-colors duration-150"
           />
         </div>
 
@@ -616,7 +618,7 @@ export const TopHeader: React.FC<HeaderProps> = ({
           type="button"
           onClick={onManualRefresh}
           disabled={isSyncing}
-          className="px-3 py-1.5 rounded-full bg-[#0f4a33] hover:bg-[#07281c] hover:-translate-y-0.5 text-[#fff5d6] border border-emerald-200/30 shadow-[0_8px_18px_-8px_rgba(7,40,28,0.4)] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all duration-200"
+          className="px-3 py-1.5 rounded-full bg-[#0f4a33] hover:bg-[#07281c] hover:-translate-y-0.5 text-[#fff5d6] border border-emerald-200/30 shadow-[0_8px_18px_-8px_rgba(7,40,28,0.4)] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-transform duration-150"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           <span>{lastSyncedAt ? `Đồng bộ ${lastSyncedAt}` : 'Làm mới'}</span>
@@ -642,3 +644,242 @@ export const TopHeader: React.FC<HeaderProps> = ({
     </header>
   );
 };
+
+interface MobileHeaderProps {
+  currentUser: SysUser;
+  isSyncing: boolean;
+  onOpenMenu: () => void;
+  onManualRefresh: () => void;
+  onLogout: () => void;
+}
+
+export const MobileHeader: React.FC<MobileHeaderProps> = ({
+  currentUser,
+  isSyncing,
+  onOpenMenu,
+  onManualRefresh,
+  onLogout,
+}) => {
+  const [logoError, setLogoError] = React.useState(false);
+  return (
+    <header className="md:hidden sticky top-0 z-30 bg-[#07281c]/95 backdrop-blur-md border-b border-emerald-200/20 text-[#fff5d6] mobile-safe-top">
+      <div className="h-14 px-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Mở menu điều hướng"
+            className="w-10 h-10 rounded-xl bg-white/10 active:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Menu className="w-5 h-5 text-[#f4d98a]" />
+          </button>
+          <div className="w-8 h-8 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 shadow overflow-hidden">
+            {!logoError ? (
+              <img
+                src={COMPANY_LOGO_URL}
+                alt="GREEN AGRI-EXPORTS"
+                onError={() => setLogoError(true)}
+                className="w-full h-full rounded-full object-contain"
+              />
+            ) : (
+              <Sprout className="w-4 h-4 text-[#0f4a33]" />
+            )}
+          </div>
+          <span className="text-xs font-extrabold tracking-wide text-[#fff5d6] truncate">
+            GREEN AGRI-EXPORTS
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onManualRefresh}
+            disabled={isSyncing}
+            aria-label="Đồng bộ dữ liệu"
+            className="w-9 h-9 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 text-[#f4d98a] ${isSyncing ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Đăng xuất"
+            title={`${currentUser.full_name} — Đăng xuất`}
+            className="w-9 h-9 rounded-full bg-[#8c3b3b]/90 active:bg-[#732e2e] flex items-center justify-center cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 text-white" />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};
+
+interface MobileDrawerProps {
+  open: boolean;
+  currentUser: SysUser;
+  role: RoleType;
+  activeView: ViewId;
+  pendingQuickLogCount: number;
+  pendingQuotationCount: number;
+  pendingPricingCount: number;
+  pendingSignCount: number;
+  onClose: () => void;
+  onNavigate: (view: ViewId) => void;
+  onLogout: () => void;
+}
+
+export const MobileDrawer: React.FC<MobileDrawerProps> = ({
+  open,
+  currentUser,
+  role,
+  activeView,
+  pendingQuickLogCount,
+  pendingQuotationCount,
+  pendingPricingCount,
+  pendingSignCount,
+  onClose,
+  onNavigate,
+  onLogout,
+}) => {
+  const [logoError, setLogoError] = React.useState(false);
+
+  const getBadgeCount = (id: ViewId): number => {
+    if (id === 'sales-inquiry') return pendingQuickLogCount;
+    if (id === 'sales-quotation') return pendingQuotationCount;
+    if (id === 'xnk-pricing') return pendingPricingCount;
+    if (id === 'sales-contracts') return pendingSignCount;
+    return 0;
+  };
+
+  const initials = currentUser.full_name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('');
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/55"
+          />
+          <motion.aside
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+            className="relative z-10 w-[82vw] max-w-[300px] h-[100dvh] bg-[#07281c]/95 backdrop-blur-xl border-r border-emerald-200/20 flex flex-col text-[#fff5d6] shadow-2xl mobile-safe-top mobile-safe-bottom"
+          >
+            <div className="px-4 py-3 border-b border-[#186635]/80 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                  {!logoError ? (
+                    <img
+                      src={COMPANY_LOGO_URL}
+                      alt="GREEN AGRI-EXPORTS"
+                      onError={() => setLogoError(true)}
+                      className="w-full h-full rounded-full object-contain"
+                    />
+                  ) : (
+                    <Sprout className="w-5 h-5 text-[#0f4a33]" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-[#fff5d6] truncate">GREEN AGRI-EXPORTS</div>
+                  <div className="text-[10px] text-emerald-200/80">Nông Sản Xanh · ERP</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Đóng menu"
+                className="w-9 h-9 rounded-xl bg-white/10 active:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-5 h-5 text-[#f4d98a]" />
+              </button>
+            </div>
+
+            <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3">
+              {NAV_GROUPS.map((group) => {
+                const visibleItems = group.items.filter((it) => role === 'ADMIN' || it.roles.includes(role));
+                if (visibleItems.length === 0) return null;
+                return (
+                  <div key={group.title}>
+                    <div className="px-3 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200/80">
+                      {group.title}
+                    </div>
+                    <div className="space-y-1">
+                      {visibleItems.map((item) => {
+                        const Icon = item.icon;
+                        const active = activeView === item.id;
+                        const badgeCount = getBadgeCount(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              onNavigate(item.id);
+                              onClose();
+                            }}
+                            className={`flex items-center gap-3 w-full min-h-[44px] px-3 rounded-xl text-sm font-semibold text-left cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-gradient-to-r from-[#16977f] to-[#2f7d3e] text-[#fff5d6] border border-[#f4d98a]/60'
+                                : 'text-emerald-50/90 hover:bg-white/10 active:bg-white/15'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="flex-1 truncate">{item.label}</span>
+                            {badgeCount > 0 && (
+                              <em className="not-italic px-2 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold leading-none shrink-0">
+                                {badgeCount}
+                              </em>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </nav>
+
+            <div className="px-4 py-3 border-t border-[#186635]/80 bg-[#051d14] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#16977f] border border-[#f4d98a] text-[#fff5d6] text-xs font-extrabold flex items-center justify-center shrink-0">
+                  {initials || 'NS'}
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="text-xs font-bold text-[#fff5d6] truncate">{currentUser.full_name}</div>
+                  <div className="text-[10px] text-[#f4d98a] font-semibold truncate">
+                    {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLogout();
+                }}
+                aria-label="Đăng xuất"
+                className="px-3 min-h-[36px] rounded-lg bg-[#8c3b3b] text-white text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Thoát</span>
+              </button>
+            </div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};
+
