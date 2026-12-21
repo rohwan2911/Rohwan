@@ -226,6 +226,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
   // Follow-up Auto-Draft modal (native Web App assistant)
   const [followUpOrderId, setFollowUpOrderId] = useState<string | null>(null);
+  const [quoteSubTab, setQuoteSubTab] = useState<'READY' | 'SENT'>('READY');
   const [followUpAngle, setFollowUpAngle] = useState<FollowUpAngle>('GENERAL');
   const [followUpTo, setFollowUpTo] = useState('');
   const [followUpSubject, setFollowUpSubject] = useState('');
@@ -1655,14 +1656,31 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
   };
 
   if (activeView === 'sales-quotation') {
-    const followUpCountDue = sentQuotationRows.filter((inq) => {
+    const getSendCountForInq = (inq: InquiryQuotation) => {
       const extra = proposalMetaMap[inq.order_id];
-      const sendCount =
-        typeof extra?.send_count === 'number' && extra.send_count > 0
-          ? extra.send_count
-          : inq.sent_mail_link
-          ? 1
-          : 0;
+      return typeof extra?.send_count === 'number' && extra.send_count > 0
+        ? extra.send_count
+        : inq.sent_mail_link
+        ? 1
+        : 0;
+    };
+
+    const alreadySentRows = sentQuotationRows.filter((inq) => {
+      const sendCount = getSendCountForInq(inq);
+      return (
+        sendCount > 0 ||
+        isSentWaitingCustomerStatus(inq.inquiry_status) ||
+        isConfirmedStatus(inq.inquiry_status) ||
+        isContractCreatedStatus(inq.inquiry_status)
+      );
+    });
+
+    const readyToSendRows = sentQuotationRows.filter((inq) => !alreadySentRows.includes(inq));
+    const visibleQuoteRows = quoteSubTab === 'READY' ? readyToSendRows : alreadySentRows;
+
+    const followUpCountDue = alreadySentRows.filter((inq) => {
+      const extra = proposalMetaMap[inq.order_id];
+      const sendCount = getSendCountForInq(inq);
       const isSent = isSentWaitingCustomerStatus(inq.inquiry_status) && sendCount > 0;
       if (!isSent) return false;
       const elapsed = getElapsedHours(extra?.last_sent_at || inq.timestamp);
@@ -1673,7 +1691,35 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
       <div className="space-y-4">
         <div className="agri-table-wrap">
           <div className="px-4 py-3 bg-[#0f4a33] border-b border-[#186635] flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-[#fff5d6]">Quản lý Báo giá Khách hàng ({sentQuotationRows.length})</h3>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-sm font-extrabold text-[#fff5d6]">
+                Quản lý Báo giá Khách hàng ({visibleQuoteRows.length})
+              </h3>
+              <div className="inline-flex rounded-xl bg-[#07281c] p-0.5 border border-[#186635]">
+                <button
+                  type="button"
+                  onClick={() => setQuoteSubTab('READY')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    quoteSubTab === 'READY'
+                      ? 'bg-[#f4d98a] text-[#07281c]'
+                      : 'text-[#d2ebe0] hover:text-white'
+                  }`}
+                >
+                  Chờ gửi lần đầu ({readyToSendRows.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuoteSubTab('SENT')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    quoteSubTab === 'SENT'
+                      ? 'bg-[#f4d98a] text-[#07281c]'
+                      : 'text-[#d2ebe0] hover:text-white'
+                  }`}
+                >
+                  Đã gửi ({alreadySentRows.length})
+                </button>
+              </div>
+            </div>
             {followUpCountDue > 0 && (
               <span className="keep-badge-color inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold">
                 <BellRing className="w-3.5 h-3.5 text-[#8c3b3b]" />
@@ -1697,7 +1743,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {sentQuotationRows.map((inq) => {
+                {visibleQuoteRows.map((inq) => {
                   const cus = data.consignees.find((c) => c.consignee_id === inq.consignee_id);
                   const prop = data.proposals.find((p) => p.order_id === inq.order_id);
                   const extra = proposalMetaMap[inq.order_id];
