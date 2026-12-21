@@ -1353,6 +1353,106 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     window.open(`https://mail.google.com/mail/u/0/#search/${q}`, '_blank', 'noopener,noreferrer');
   };
 
+  const [threadProvider, setThreadProvider] = useState<'gmail' | 'outlook'>(
+    meta.booking_email_provider === 'outlook' ? 'outlook' : 'gmail'
+  );
+  const [threadSearching, setThreadSearching] = useState(false);
+  const [threadResults, setThreadResults] = useState<
+    Array<{
+      provider: 'gmail' | 'outlook';
+      threadId: string;
+      messageId: string;
+      rfcMessageId: string;
+      subject: string;
+      from: string;
+      to: string;
+      cc: string;
+      date: string;
+      snippet: string;
+    }>
+  >([]);
+  const [threadApiNote, setThreadApiNote] = useState('');
+  const [creatingDraft, setCreatingDraft] = useState(false);
+
+  const handleSearchEmailThreads = async () => {
+    setThreadSearching(true);
+    setThreadApiNote('');
+    try {
+      const q = [meta.booking_contact_email, meta.fwd_name, order.contract_no, order.order_id, deduplicatePortName(order.pod)]
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(' ');
+      const res = await fetch('/api/email-thread', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'search',
+          provider: threadProvider,
+          query: q,
+          maxResults: 6,
+        }),
+      });
+      const dataRes = await res.json();
+      if (!res.ok || !dataRes.success) {
+        setThreadResults([]);
+        setThreadApiNote(dataRes.error || 'Không thể tìm email gốc qua API.');
+        return;
+      }
+      const list = Array.isArray(dataRes.threads) ? dataRes.threads : [];
+      setThreadResults(list);
+      if (list.length === 0) {
+        setThreadApiNote('Không tìm thấy email báo giá phù hợp. Hãy nhập từ khóa email/tên đối tác rồi thử lại.');
+      }
+    } catch (err: any) {
+      setThreadApiNote(err?.message || 'Lỗi kết nối /api/email-thread.');
+    } finally {
+      setThreadSearching(false);
+    }
+  };
+
+  const handleCreateReplyDraft = async () => {
+    setCreatingDraft(true);
+    setThreadApiNote('');
+    try {
+      const res = await fetch('/api/email-thread', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_draft',
+          provider: threadProvider,
+          threadId: meta.booking_email_thread_id || '',
+          messageId: meta.booking_email_message_id || '',
+          rfcMessageId: meta.booking_rfc_message_id || '',
+          subject: meta.booking_email_subject ?? defaultEmailSubject,
+          to: (meta.booking_contact_email || '').trim(),
+          cc: (meta.booking_cc_emails || '').trim(),
+          body: effectiveEmailBody,
+          replyAll: Boolean(meta.booking_reply_all),
+        }),
+      });
+      const dataRes = await res.json();
+      if (!res.ok || !dataRes.success) {
+        setThreadApiNote(dataRes.error || 'Không thể tạo Reply Draft.');
+        return;
+      }
+      onChangeMeta({
+        ...meta,
+        booking_email_provider: dataRes.provider || threadProvider,
+        booking_email_thread_id: dataRes.threadId || meta.booking_email_thread_id,
+        booking_email_draft_id: dataRes.draftId || '',
+        booking_email_draft_url: dataRes.draftUrl || '',
+        booking_channel_locked: isFwd ? 'FWD' : 'CARRIER',
+      });
+      setThreadApiNote(
+        `Đã tạo Draft Reply trong đúng luồng ${threadProvider === 'outlook' ? 'Outlook / M365' : 'Gmail / Workspace'}!`
+      );
+    } catch (err: any) {
+      setThreadApiNote(err?.message || 'Lỗi kết nối /api/email-thread.');
+    } finally {
+      setCreatingDraft(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-[#07281c]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl w-full max-w-[100vw] sm:max-w-3xl max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] shadow-2xl mobile-safe-bottom">
@@ -1809,18 +1909,29 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
             </div>
 
             {emailMode === 'REPLY' && (
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-white/75 p-2.5 rounded-lg border border-[#186635]/30">
-                <div className="sm:col-span-6">
-                  <label className="block font-bold mb-1">Mã luồng Gmail / Tiêu đề email báo giá gốc</label>
-                  <input
-                    value={meta.booking_email_thread_id || ''}
-                    placeholder="VD: Thread ID hoặc tiêu đề email báo giá FWD/Hãng tàu..."
-                    onChange={(e) => onChangeMeta({ ...meta, booking_email_thread_id: e.target.value })}
-                    className="agri-input font-mono text-[11px]"
-                  />
-                </div>
-                <div className="sm:col-span-3 flex items-center gap-2 pb-1">
-                  <label className="inline-flex items-center gap-1.5 font-bold text-[#07281c] cursor-pointer">
+              <div className="space-y-2 bg-white/75 p-2.5 rounded-lg border border-[#186635]/30">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-lg overflow-hidden border border-[#186635]/60">
+                    <button
+                      type="button"
+                      onClick={() => setThreadProvider('gmail')}
+                      className={`px-2.5 py-1 text-[10.5px] font-bold cursor-pointer ${
+                        threadProvider === 'gmail' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
+                      }`}
+                    >
+                      Gmail / Workspace
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setThreadProvider('outlook')}
+                      className={`px-2.5 py-1 text-[10.5px] font-bold cursor-pointer ${
+                        threadProvider === 'outlook' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
+                      }`}
+                    >
+                      Outlook / M365
+                    </button>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 font-bold text-[#07281c] cursor-pointer text-[11px]">
                     <input
                       type="checkbox"
                       checked={Boolean(meta.booking_reply_all)}
@@ -1830,15 +1941,103 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                     <span>Reply All (CC)</span>
                   </label>
                 </div>
-                <div className="sm:col-span-3">
-                  <button
-                    type="button"
-                    onClick={handleScanGmailInbox}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer hover:bg-[#07281c]"
-                  >
-                    <ExternalLink className="w-3 h-3" /> Tìm trong Gmail
-                  </button>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                  <div className="sm:col-span-6">
+                    <label className="block font-bold mb-1">Mã luồng / Tiêu đề email báo giá gốc</label>
+                    <input
+                      value={meta.booking_email_thread_id || ''}
+                      placeholder="VD: Thread ID hoặc chọn từ nút Tìm mail gốc..."
+                      onChange={(e) => onChangeMeta({ ...meta, booking_email_thread_id: e.target.value })}
+                      className="agri-input font-mono text-[11px]"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <button
+                      type="button"
+                      disabled={threadSearching}
+                      onClick={handleSearchEmailThreads}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0f4a33] text-[#f4d98a] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer hover:bg-[#07281c] disabled:opacity-60"
+                    >
+                      {threadSearching ? 'Đang tìm...' : 'Tìm mail gốc (API)'}
+                    </button>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <button
+                      type="button"
+                      disabled={creatingDraft}
+                      onClick={handleCreateReplyDraft}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#16977f] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer hover:bg-[#0f6f5d] disabled:opacity-60"
+                    >
+                      {creatingDraft ? 'Đang tạo...' : 'Tạo Draft Reply'}
+                    </button>
+                  </div>
                 </div>
+
+                {threadProvider === 'gmail' && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleScanGmailInbox}
+                      className="text-[10.5px] font-bold text-[#0f4a33] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ExternalLink className="w-3 h-3" /> Mở tìm kiếm thủ công trên Gmail
+                    </button>
+                  </div>
+                )}
+
+                {threadApiNote && (
+                  <div className="text-[11px] font-semibold px-2.5 py-1.5 rounded-md bg-[#0f4a33]/10 text-[#07281c] border border-[#186635]/30 flex flex-wrap items-center justify-between gap-2">
+                    <span>{threadApiNote}</span>
+                    {meta.booking_email_draft_url && (
+                      <a
+                        href={meta.booking_email_draft_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-extrabold text-[#0f4a33] underline inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Mở Draft để duyệt &amp; gửi
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {threadResults.length > 0 && (
+                  <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
+                    {threadResults.map((item) => {
+                      const active = meta.booking_email_thread_id === item.threadId && meta.booking_email_message_id === item.messageId;
+                      return (
+                        <button
+                          key={`${item.provider}-${item.messageId}`}
+                          type="button"
+                          onClick={() => {
+                            const emailMatch = item.from.match(/<([^>]+)>/);
+                            const senderEmail = (emailMatch ? emailMatch[1] : item.from).trim();
+                            onChangeMeta({
+                              ...meta,
+                              booking_email_provider: item.provider,
+                              booking_email_thread_id: item.threadId,
+                              booking_email_message_id: item.messageId,
+                              booking_rfc_message_id: item.rfcMessageId,
+                              booking_email_subject: /^re:/i.test(item.subject) ? item.subject : `Re: ${item.subject}`,
+                              booking_contact_email: senderEmail || meta.booking_contact_email,
+                              booking_cc_emails: item.cc || meta.booking_cc_emails,
+                            });
+                            setThreadApiNote(`Đã gắn đúng luồng "${item.subject}". Bấm "Tạo Draft Reply" để tạo nháp trong thread này.`);
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#0f4a33] text-[#fff5d6] border-[#f4d98a]'
+                              : 'bg-white text-[#07281c] border-[#186635]/25 hover:bg-[#e2f2eb]'
+                          }`}
+                        >
+                          <div className="font-bold truncate">{item.subject}</div>
+                          <div className="opacity-80 truncate">{item.from} · {item.date}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

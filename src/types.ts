@@ -271,6 +271,11 @@ export interface OrderLogisticsMeta {
   booking_email_thread_id?: string;
   booking_email_subject?: string;
   booking_email_sent_at?: string;
+  booking_email_provider?: 'gmail' | 'outlook';
+  booking_email_message_id?: string;
+  booking_rfc_message_id?: string;
+  booking_email_draft_id?: string;
+  booking_email_draft_url?: string;
 }
 
 export interface ProposalExtraMeta {
