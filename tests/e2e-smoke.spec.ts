@@ -201,6 +201,75 @@ test.describe('GREEN AGRI-EXPORTS E2E Smoke Suite', () => {
     await context.close();
   });
 
+  test('3b. Login submit with invalid email/password (check Supabase response & errors)', async ({ page }) => {
+    const telemetry = attachTelemetry(page);
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+
+    await page.getByPlaceholder('Nhập email, họ tên hoặc mã nhân viên...').fill('e2e-nonexistent@example.com');
+    await page.locator('input[type="password"]').fill('WrongPassword123!');
+    await page.getByRole('button', { name: 'Đăng nhập Hệ thống' }).click();
+
+    // Wait for error banner to appear
+    const errBanner = page.locator('div.bg-\\[\\#8c3b3b\\]');
+    await expect(errBanner).toBeVisible({ timeout: 10_000 });
+    const errText = (await errBanner.innerText()).trim();
+    console.log('[3b] UI Error Banner:', errText);
+    console.log('[3b] Failed HTTP Responses:', JSON.stringify(telemetry.failedResponses, null, 2));
+    console.log('[3b] Console Errors:', JSON.stringify(telemetry.consoleErrors, null, 2));
+    console.log('[3b] Page Errors:', JSON.stringify(telemetry.pageErrors, null, 2));
+
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'login-invalid-email.png'),
+      fullPage: true,
+    });
+
+    expect(telemetry.pageErrors, `Uncaught page errors: ${telemetry.pageErrors.join('; ')}`).toHaveLength(0);
+    expect(errText.length).toBeGreaterThan(0);
+  });
+
+  test('3c. Login submit with non-email identifier (check RPC & sys_users fallback)', async ({ page }) => {
+    const telemetry = attachTelemetry(page);
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+
+    await page.getByPlaceholder('Nhập email, họ tên hoặc mã nhân viên...').fill('E2E_NO_SUCH_EMP_999');
+    await page.locator('input[type="password"]').fill('WrongPassword123!');
+    await page.getByRole('button', { name: 'Đăng nhập Hệ thống' }).click();
+
+    const errBanner = page.locator('div.bg-\\[\\#8c3b3b\\]');
+    await expect(errBanner).toBeVisible({ timeout: 10_000 });
+    const errText = (await errBanner.innerText()).trim();
+    console.log('[3c] UI Error Banner:', errText);
+    console.log('[3c] Failed HTTP Responses:', JSON.stringify(telemetry.failedResponses, null, 2));
+    console.log('[3c] Console Errors:', JSON.stringify(telemetry.consoleErrors, null, 2));
+    console.log('[3c] Page Errors:', JSON.stringify(telemetry.pageErrors, null, 2));
+
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'login-invalid-identifier.png'),
+      fullPage: true,
+    });
+
+    expect(telemetry.pageErrors, `Uncaught page errors: ${telemetry.pageErrors.join('; ')}`).toHaveLength(0);
+    expect(errText.length).toBeGreaterThan(0);
+  });
+
+  test('3d. Register form client-side validation (short password)', async ({ page }) => {
+    const telemetry = attachTelemetry(page);
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+
+    await page.getByRole('button', { name: 'Đăng ký tài khoản' }).click();
+    await page.getByPlaceholder('Nguyễn Văn A').fill('Test User');
+    await page.getByPlaceholder('name@greenagri-vn.com').fill('e2e-test@example.com');
+    const pwInputs = page.locator('input[type="password"]');
+    await pwInputs.nth(0).fill('12345');
+    await pwInputs.nth(1).fill('12345');
+    await page.getByRole('button', { name: 'Gửi Yêu cầu Đăng ký' }).click();
+
+    await expect(page.getByText('Mật khẩu phải có ít nhất 6 ký tự.')).toBeVisible();
+    expect(telemetry.pageErrors).toHaveLength(0);
+    expect(telemetry.consoleErrors).toHaveLength(0);
+    expect(telemetry.failedResponses).toHaveLength(0);
+  });
+
   test('4. Authenticated navigation & workspaces (Sales / XNK)', async ({ page }) => {
     test.skip(
       !E2E_EMAIL || !E2E_PASSWORD,
