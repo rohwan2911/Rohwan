@@ -302,21 +302,37 @@ html, body, #root {
 }
 
 .interactive-row {
-  transition: background-color 150ms ease, color 150ms ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    box-shadow 180ms ease,
+    color 150ms ease;
   cursor: pointer;
 }
 
 .interactive-row:hover {
-  background-color: rgba(209, 250, 229, 0.78) !important;
+  background-color: rgba(209, 250, 229, 0.86) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px -10px rgba(7, 40, 28, 0.38);
+  position: relative;
+  z-index: 2;
 }
 
 .agri-table tbody tr {
-  transition: background-color 150ms ease, color 150ms ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    box-shadow 180ms ease,
+    color 150ms ease;
 }
 
-.agri-table tbody tr:hover {
-  background-color: rgba(209, 250, 229, 0.78) !important;
+.agri-table:not(.no-split-hover) tbody tr:hover {
+  background-color: rgba(209, 250, 229, 0.86) !important;
   color: #07281c !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px -10px rgba(7, 40, 28, 0.38);
+  position: relative;
+  z-index: 2;
 }
 
 .agri-table.merged-split-table tbody tr {
@@ -326,13 +342,19 @@ html, body, #root {
   contain-intrinsic-size: 48px;
 }
 
-.agri-table.merged-split-table tbody tr:hover {
-  background-color: rgba(209, 250, 229, 0.85) !important;
+.agri-table.merged-split-table:not(.no-split-hover) tbody tr:hover {
+  background-color: rgba(209, 250, 229, 0.90) !important;
   color: #07281c !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px -10px rgba(7, 40, 28, 0.38);
+  position: relative;
+  z-index: 2;
 }
 
 .agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover {
   cursor: default;
+  transform: none;
+  box-shadow: none;
 }
 
 .agri-table.merged-split-table tbody td.merged-cell {
@@ -728,8 +750,12 @@ html, body, #root {
     white-space: nowrap;
   }
 
-  .kpi:hover {
+  .kpi:hover,
+  .interactive-row:hover,
+  .agri-table:not(.no-split-hover) tbody tr:hover,
+  .agri-table.merged-split-table:not(.no-split-hover) tbody tr:hover {
     transform: none;
+    box-shadow: none;
   }
 
   .kpi-popover {

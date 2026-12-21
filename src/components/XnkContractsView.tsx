@@ -34,7 +34,9 @@ function isPaymentGateCleared(ord: OrderMaster, meta?: OrderLogisticsMeta): bool
     );
     return hasLcEvidence && Boolean(meta.payment_gate_verified || checklistOk);
   }
-  const hasDepositAmount = toNum(meta.deposit_amount_usd) > 0;
+  const contractVal = toNum(ord.contract_value);
+  const minDeposit = contractVal > 0 ? Math.round(contractVal * 0.3 * 100) / 100 : 0;
+  const hasDepositAmount = toNum(meta.deposit_amount_usd) > 0 && toNum(meta.deposit_amount_usd) >= minDeposit;
   const hasTtRef = Boolean(String(meta.deposit_lc_ref || '').trim());
   return Boolean(meta.payment_gate_verified && hasDepositAmount && hasTtRef);
 }
