@@ -879,8 +879,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5">
-      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden text-[#f4f8f5] mobile-safe-bottom">
-        <div className="px-4 py-3 bg-[#0f4a33] border-b-2 border-[#186635] space-y-2.5">
+      <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-6xl h-[92dvh] flex flex-col overflow-hidden text-[#f4f8f5] mobile-safe-bottom">
+        <div className="shrink-0 px-4 py-2.5 bg-[#0f4a33] border-b-2 border-[#186635] space-y-2">
           <div
             style={{
               display: 'flex',
@@ -1217,9 +1217,9 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           </div>
         )}
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
+        <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
           {showFieldEditor && !isInternalCostingView && (
-            <div className="lg:col-span-4 bg-[#0b3a27] border-r-2 border-[#186635] p-3.5 overflow-y-auto space-y-2.5 max-h-[600px]">
+            <div className="lg:col-span-4 bg-[#0b3a27] border-r-2 border-[#186635] p-3.5 overflow-y-auto space-y-2.5 h-full min-h-0">
               <div className="text-xs font-extrabold text-[#f4d98a] uppercase tracking-wider">
                 CHỈNH DỮ LIỆU
               </div>
@@ -1917,11 +1917,11 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           </div>
 
           {showEmailPane && !isInternalCostingView && (
-            <div className="lg:col-span-4 bg-[#0b3a27] border-l-2 border-[#186635] p-4 flex flex-col gap-3 overflow-y-auto max-h-[600px]">
-              <div className="text-xs font-extrabold text-[#f4d98a] uppercase tracking-wider">
+            <div className="lg:col-span-4 bg-[#0b3a27] border-l-2 border-[#186635] p-3.5 flex flex-col gap-2.5 overflow-y-auto h-full min-h-0">
+              <div className="text-xs font-extrabold text-[#f4d98a] uppercase tracking-wider shrink-0">
                 Email Gửi Khách Hàng (Chuẩn Quốc Tế)
               </div>
-              <div>
+              <div className="shrink-0">
                 <label className="block text-[11px] text-[#9bccb8] mb-1">Người nhận (To)</label>
                 <input
                   type="email"
@@ -1930,7 +1930,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   className="agri-input text-xs"
                 />
               </div>
-              <div>
+              <div className="shrink-0">
                 <label className="block text-[11px] text-[#9bccb8] mb-1">Tiêu đề Email</label>
                 <input
                   type="text"
@@ -1940,7 +1940,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 />
               </div>
               {target.kind === 'QUOTATION' && (
-                <div className="rounded-lg bg-[#07281c] border border-[#f4d98a]/40 px-2.5 py-2 flex items-center justify-between gap-2">
+                <div className="shrink-0 rounded-lg bg-[#07281c] border border-[#f4d98a]/40 px-2.5 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[10px] text-[#9bccb8] uppercase font-bold">File PDF đính kèm chuẩn</div>
                     <div className="text-[11px] font-mono font-bold text-[#f4d98a] truncate" title={pdfAttachmentName}>
@@ -1956,14 +1956,14 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   </button>
                 </div>
               )}
-              <div className="flex-1">
-                <label className="block text-[11px] text-[#9bccb8] mb-1">Xem trước nội dung Email</label>
+              <div className="flex-1 min-h-[110px] flex flex-col">
+                <label className="block text-[11px] text-[#9bccb8] mb-1 shrink-0">Xem trước nội dung Email</label>
                 <div
-                  className="bg-white text-slate-900 p-3 rounded-xl border border-[#186635] text-xs leading-relaxed max-h-60 overflow-y-auto"
+                  className="bg-white text-slate-900 p-3 rounded-xl border border-[#186635] text-xs leading-relaxed flex-1 min-h-[100px] max-h-56 overflow-y-auto"
                   dangerouslySetInnerHTML={{ __html: emailBodyHtml }}
                 />
               </div>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="shrink-0 flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -2000,29 +2000,35 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     <span>Xác nhận Đã gửi Báo giá (Lần {sendCount + 1})</span>
                   </button>
                 )}
-                {target.kind !== 'QUOTATION' && renderedDocxBytes && (
+                {target.kind !== 'QUOTATION' && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={async () => {
                       setBusy(true);
                       try {
-                        const saved = await handleSaveGeneratedToStorage(false);
-                        if (saved) {
-                          const plain = emailBodyHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
-                          navigator.clipboard?.writeText(`Subject: ${emailSubject}\n\n${plain}`);
-                          onToast('success', 'Đã lưu chứng từ vào hồ sơ và sao chép nội dung email.');
+                        if (renderedDocxBytes) {
+                          await handleSaveGeneratedToStorage(false);
                         }
+                        const plain = emailBodyHtml.replace(/<br\s*\/?>/gi, '\n').replace(/&rarr;/g, '->').replace(/&amp;/g, '&').replace(/<[^>]+>/g, '');
+                        const gmailUrl = new URL('https://mail.google.com/mail/');
+                        gmailUrl.searchParams.set('view', 'cm');
+                        gmailUrl.searchParams.set('fs', '1');
+                        if (emailTo.trim()) gmailUrl.searchParams.set('to', emailTo.trim());
+                        gmailUrl.searchParams.set('su', emailSubject);
+                        gmailUrl.searchParams.set('body', plain);
+                        window.open(gmailUrl.toString(), '_blank', 'noopener,noreferrer');
+                        onToast('success', target.kind === 'CONTRACT' ? 'Đã lưu HĐ và mở Gmail để gửi khách ký điện tử.' : 'Đã lưu chứng từ và mở Gmail.');
                       } catch (err: any) {
                         onToast('error', err?.message || 'Lỗi lưu chứng từ.');
                       } finally {
                         setBusy(false);
                       }
                     }}
-                    className="flex-1 agri-btn-gold flex items-center justify-center gap-1.5 text-xs"
+                    className="flex-1 agri-btn-gold flex items-center justify-center gap-1.5 text-xs whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Lưu chứng từ &amp; Copy Email</span>
+                    <span>{target.kind === 'CONTRACT' ? 'Lưu & Gửi Email ký điện tử' : 'Lưu chứng từ & Gửi Email'}</span>
                   </button>
                 )}
               </div>

@@ -9,6 +9,7 @@ import type {
 } from '../types';
 import {
   cleanQuoteNoForCustomer,
+  deduplicatePortName,
   fmtNumber,
   formatCurrency,
   parseOrderItems,
@@ -64,7 +65,7 @@ export function buildQuotationEmailHtml(
 Thank you for your inquiry with <strong>GREEN AGRI-EXPORTS CO., LTD</strong>.<br/>
 Please find below our quotation summary (Ref: <strong>${esc(cleanRef)}</strong>):<br/><br/>
 • <strong>Products:</strong> ${esc(productLines)}<br/>
-• <strong>Delivery Term:</strong> ${esc(incoterm)} ${esc(sch?.pod || inq.pod || 'Destination Port')} (Incoterms 2020)<br/>
+• <strong>Delivery Term:</strong> ${esc(incoterm)} ${esc(deduplicatePortName(sch?.pod || inq.pod || 'Destination Port'))} (Incoterms 2020)<br/>
 • <strong>Total Value:</strong> <strong>$${formatCurrency(totalPrice)} USD</strong><br/>
 • <strong>Payment Terms:</strong> ${esc(inq.proposed_payment_term || cus?.default_payment_term || 'T/T 30/70')}<br/><br/>
 Detailed quotation breakdown is attached in our official quotation file. Please feel free to reply should you wish to confirm the order or discuss alternative Incoterms.<br/><br/>
@@ -74,9 +75,14 @@ GREEN AGRI-EXPORTS CO., LTD`;
 }
 
 export function buildExportEmailHtml(docType: string, order: OrderMaster, cus?: ConsigneeDirectory): string {
+  const isContract = /contract/i.test(docType);
+  const route = `${esc(deduplicatePortName(order.pol))} &rarr; ${esc(deduplicatePortName(order.pod))}`;
+  const actionLine = isContract
+    ? 'Kindly review the attached contract, sign electronically (or countersign &amp; stamp), and reply with the signed PDF copy so we can proceed with booking and shipment arrangement.'
+    : 'Kindly review and confirm if any amendments are required prior to final issuance.';
   return `Dear ${esc(cus?.contact_person || cus?.consignee_name || 'Valued Partner')},<br/><br/>
-Please find attached the <strong>${esc(docType)}</strong> for Contract <strong>${esc(order.contract_no)}</strong> (${esc(order.pol)} &rarr; ${esc(order.pod)}).<br/>
-Kindly review and confirm if any amendments are required prior to final issuance.<br/><br/>
+Please find attached the <strong>${esc(docType)}</strong> for Contract <strong>${esc(order.contract_no)}</strong> (${route}).<br/>
+${actionLine}<br/><br/>
 Best regards,<br/>
 <strong>Export Documentation Team</strong><br/>
 GREEN AGRI-EXPORTS CO., LTD`;

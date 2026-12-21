@@ -22,7 +22,8 @@ import { isStoredDocumentPath, openDocumentWithSignedUrl } from '../services/sup
 function isLcPaymentOrder(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean {
   if (meta?.payment_method_type === 'L/C') return true;
   if (meta?.payment_method_type === 'T/T') return false;
-  return String(ord.payment_terms || '').toUpperCase().includes('L/C');
+  const term = String(ord.payment_terms || '').toUpperCase();
+  return /L\/C|\bLC[\s-]|LETTER OF CREDIT/.test(term);
 }
 
 function isPaymentGateCleared(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean {
@@ -801,7 +802,15 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                     lc_chk_21day_pres: editMeta.lc_chk_21day_pres,
                   };
                   await onUpdateContractAndMeta(originalOrder, paymentStatusPatch);
-                  onToast('success', `Đã cập nhật trạng thái thanh toán (không thay đổi Hợp đồng đã ký ${originalOrder.contract_no}).`);
+                  const mergedMeta: OrderLogisticsMeta = { ...editMeta, ...paymentStatusPatch };
+                  if (isPaymentGateCleared(originalOrder, mergedMeta)) {
+                    onToast('success', `Đã duyệt Cổng Thanh toán cho ${originalOrder.contract_no} — đã mở khóa Tạo Booking!`);
+                  } else if (isLcPaymentOrder(originalOrder, mergedMeta)) {
+                    onToast('warning', 'Đã lưu nhưng CHƯA đạt Cổng L/C: cần nhập đủ Số L/C (MT700), Ngân hàng phát hành và tick đủ 4 mục kiểm tra (hoặc xác nhận đã duyệt).');
+                  } else {
+                    const minDep = Math.round(toNum(originalOrder.contract_value) * 0.3 * 100) / 100;
+                    onToast('warning', `Đã lưu nhưng CHƯA đạt Cổng T/T: cần cọc ≥ 30% (${fmtUSD(minDep)}), nhập mã MT103/SWIFT và tick "Đã xác nhận tiền vào TK USD".`);
+                  }
                 } else {
                   await onUpdateContractAndMeta(editOrder, editMeta);
                 }
