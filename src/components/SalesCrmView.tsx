@@ -75,6 +75,8 @@ interface SalesCrmViewProps {
   data: AppDataState;
   currentUser: SysUser;
   quickSearch: string;
+  highlightedId?: string;
+  onClearHighlightedId?: () => void;
   orderMetaMap: Record<string, OrderLogisticsMeta>;
   proposalMetaMap: Record<string, ProposalExtraMeta>;
   onSaveInquiry: (params: {
@@ -155,6 +157,8 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
   data,
   currentUser,
   quickSearch,
+  highlightedId,
+  onClearHighlightedId,
   orderMetaMap,
   proposalMetaMap,
   onSaveInquiry,
@@ -759,6 +763,16 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
     }
     setRfqModalOpen(true);
   };
+
+  useEffect(() => {
+    if (activeView !== 'sales-inquiry' || !highlightedId) return;
+    const matched = data.inquiries.find((i) => i.order_id === highlightedId);
+    if (matched && isQuickCaptureStatus(matched.inquiry_status)) {
+      openFullRfqModal(matched);
+      onClearHighlightedId?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView, highlightedId, data.inquiries]);
 
   const handleSaveQuickCapture = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1451,8 +1451,8 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             </div>
 
             {/* Tầng 1: Items Packing Breakdown */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border border-[#186635]/40 rounded-lg">
+            <div className="overflow-x-auto pt-1 pb-2.5">
+              <table className="w-full text-left border border-[#186635]/40 rounded-lg border-separate border-spacing-0">
                 <thead className="bg-[#547d59] text-[#fff5d6] text-[11px]">
                   <tr>
                     <th className="p-2 text-center">SKU</th>
@@ -1475,7 +1475,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     }));
                     const calc = computeItemPackingAndPallet(it.weight, it.packingCode, it.packingExtra, data.pricingRates);
                     return (
-                      <tr key={idx} className="border-t border-[#186635]/30 bg-white/60">
+                      <tr key={idx} className="interactive-row border-t border-[#186635]/30 bg-white/60 relative z-0 hover:z-10 transform-gpu transition-all duration-200 ease-out hover:-translate-y-[3px] hover:bg-emerald-50/90 hover:shadow-[0_8px_20px_-4px_rgba(7,40,28,0.16)] cursor-pointer">
                         <td className="p-2 text-center font-mono font-bold">{it.sku}</td>
                         <td className="p-2 text-left font-semibold">{it.name}</td>
                         <td className="p-2 text-left">
@@ -2028,7 +2028,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       <tr
                         key={row.rowKey}
                         onClick={handleSelectFlatRow}
-                        className={`cursor-pointer ${rowIdx % 2 === 1 ? 'is-group-alt' : ''} ${
+                        className={`interactive-row relative z-0 hover:z-10 transform-gpu transition-all duration-200 ease-out hover:-translate-y-[3px] hover:bg-emerald-50/90 hover:shadow-[0_8px_20px_-4px_rgba(7,40,28,0.16)] cursor-pointer ${rowIdx % 2 === 1 ? 'is-group-alt' : ''} ${
                           isSelectedRow ? 'is-split-selected' : ''
                         }`}
                       >

@@ -316,6 +316,14 @@ export const App: React.FC = () => {
               proposalMetaMap={proposalMetaMap}
               onNavigate={handleNavigate}
               onOpenTimeline={setTimelineOrderId}
+              onDeletePreContract={async (orderId) => {
+                await deletePreContractOrder(data, orderId);
+                pushToast('success', `Đã hủy và xóa lead ${orderId}.`);
+                await syncData({ silent: true });
+              }}
+              onRequestConfirm={(title, message, onConfirm, danger) =>
+                setConfirmState({ open: true, title, message, onConfirm, danger })
+              }
             />
           )}
 
@@ -328,6 +336,8 @@ export const App: React.FC = () => {
               data={data}
               currentUser={currentUser}
               quickSearch={quickSearch}
+              highlightedId={highlightedId}
+              onClearHighlightedId={() => setHighlightedId(undefined)}
               orderMetaMap={orderMetaMap}
               proposalMetaMap={proposalMetaMap}
               onSaveInquiry={async (params) => {

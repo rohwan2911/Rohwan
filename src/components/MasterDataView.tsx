@@ -2742,7 +2742,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             </button>
           </div>
 
-          <div className="w-full overflow-x-auto">
+          <div className="w-full overflow-x-auto pt-1 pb-2.5">
             <table className="agri-table w-full min-w-[1140px]">
               <thead>
                 <tr>
