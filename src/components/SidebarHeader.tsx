@@ -216,11 +216,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sidebarH = Math.max(320, viewport.h - 20);
   const dropletSize = 64;
   const dockH = 56;
+  const visibleGroups = React.useMemo(
+    () =>
+      NAV_GROUPS.map((g) => ({
+        title: g.title,
+        items: g.items.filter((it) => role === 'ADMIN' || it.roles.includes(role)),
+      })).filter((g) => g.items.length > 0),
+    [role]
+  );
+  const groupDividerCount = Math.max(0, visibleGroups.length - 1);
   const itemCount = flatVisibleItems.length;
   // Exact pixel sum for smooth droplet -> dock landing:
   // protruding logo (44 - 10 = 34) + gap(4) + divider(13) + gap(4)
-  // + N icons (N*44 - 4) + pr-3.5(14) + borders/safety(8)
-  const rawDockW = 34 + 4 + 13 + 4 + Math.max(0, itemCount * 44 - 4) + 14 + 8;
+  // + N icons (N*44 - 4) + group dividers (1px + mx-1 + gap) + pr-3.5(14) + borders/safety(8)
+  const rawDockW = 34 + 4 + 13 + 4 + Math.max(0, itemCount * 44 - 4) + groupDividerCount * 17 + 14 + 8;
   const dockW = Math.min(rawDockW, Math.round(viewport.w * 0.95));
   const dockLeft = Math.round((viewport.w - dockW) / 2);
   const dockTop = viewport.h - 20 - dockH;
@@ -523,44 +532,54 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <span aria-hidden="true" className="w-[1px] h-6 bg-emerald-300/20 mx-1.5 shrink-0" />
 
-            {/* Horizontal Dock Icons (staggered ripple reveal left -> right) */}
-            {flatVisibleItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeView === item.id;
-              const badgeCount = getBadgeCount(item.id);
+            {/* Horizontal Dock Icons grouped with subtle vertical dividers */}
+            {visibleGroups.map((group, groupIdx) => (
+              <React.Fragment key={group.title}>
+                {groupIdx > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="w-px h-5 bg-emerald-300/25 shrink-0 mx-1"
+                  />
+                )}
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeView === item.id;
+                  const badgeCount = getBadgeCount(item.id);
 
-              return (
-                <motion.button
-                  key={item.id}
-                  variants={{
-                    hidden: { opacity: 0, scale: 0.85, y: 4 },
-                    visible: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring', stiffness: 320, damping: 24 } },
-                  }}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  aria-label={item.label}
-                  className={`dock-item relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-transform duration-200 hover:scale-[1.15] hover:-translate-y-1 active:scale-95 ${
-                    active ? 'text-[#fff5d6]' : 'text-emerald-50/90 hover:text-[#fff5d6] hover:bg-white/10'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="dock-active-pill"
-                      transition={NAV_SPRING}
-                      aria-hidden="true"
-                      className="absolute inset-0 -z-10 rounded-full bg-gradient-to-br from-[#16977f] to-[#2f7d3e] border border-[#f4d98a]/65 shadow-[0_1px_0_rgba(255,255,255,0.3)_inset,0_8px_18px_-4px_rgba(22,151,127,0.65)]"
-                    />
-                  )}
-                  <Icon className="w-[18px] h-[18px]" />
-                  {badgeCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[9.5px] font-extrabold leading-none flex items-center justify-center shadow">
-                      {badgeCount}
-                    </span>
-                  )}
-                  <span className="dock-tooltip">{item.label}</span>
-                </motion.button>
-              );
-            })}
+                  return (
+                    <motion.button
+                      key={item.id}
+                      variants={{
+                        hidden: { opacity: 0, scale: 0.85, y: 4 },
+                        visible: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring', stiffness: 320, damping: 24 } },
+                      }}
+                      type="button"
+                      onClick={() => onNavigate(item.id)}
+                      aria-label={item.label}
+                      className={`dock-item relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-transform duration-200 hover:scale-[1.15] hover:-translate-y-1 active:scale-95 ${
+                        active ? 'text-[#fff5d6]' : 'text-emerald-50/90 hover:text-[#fff5d6] hover:bg-white/10'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="dock-active-pill"
+                          transition={NAV_SPRING}
+                          aria-hidden="true"
+                          className="absolute inset-0 -z-10 rounded-full bg-gradient-to-br from-[#16977f] to-[#2f7d3e] border border-[#f4d98a]/65 shadow-[0_1px_0_rgba(255,255,255,0.3)_inset,0_8px_18px_-4px_rgba(22,151,127,0.65)]"
+                        />
+                      )}
+                      <Icon className="w-[18px] h-[18px]" />
+                      {badgeCount > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#f4d98a] text-[#07281c] text-[9.5px] font-extrabold leading-none flex items-center justify-center shadow">
+                          {badgeCount}
+                        </span>
+                      )}
+                      <span className="dock-tooltip">{item.label}</span>
+                    </motion.button>
+                  );
+                })}
+              </React.Fragment>
+            ))}
           </motion.div>
         )}
       </AnimatePresence>
