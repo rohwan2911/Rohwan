@@ -140,12 +140,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // 3-stage morphing state machine
+  // 3-stage symmetrical center-arc morphing state machine
   type MorphPhase =
     | 'sidebar'        // Resting left vertical sidebar
     | 'sidebar-fade'   // 0-100ms: fade out sidebar content, keep only logo
-    | 'droplet-left'   // 64x64 emerald droplet at top-left
-    | 'droplet-bottom' // 64x64 emerald droplet gliding to bottom-center
+    | 'droplet-left'   // 64x64 emerald droplet at vertical center of left edge
+    | 'droplet-center' // 64x64 emerald droplet passing right through screen center
+    | 'droplet-bottom' // 64x64 emerald droplet at bottom-center
     | 'dock-fade'      // 0-100ms: fade out dock icons before shrinking to droplet
     | 'dock';          // Resting horizontal bottom dock (56px high)
 
@@ -164,20 +165,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
     clearTimers();
 
     if (collapsed) {
-      // Collapse sequence: sidebar -> fade -> droplet-left -> droplet-bottom -> dock
+      // Collapse: sidebar -> fade -> droplet-left -> droplet-center -> droplet-bottom -> dock
       setPhase('sidebar-fade');
       timersRef.current.push(
         window.setTimeout(() => setPhase('droplet-left'), 100),
-        window.setTimeout(() => setPhase('droplet-bottom'), 340),
-        window.setTimeout(() => setPhase('dock'), 640)
+        window.setTimeout(() => setPhase('droplet-center'), 320),
+        window.setTimeout(() => setPhase('droplet-bottom'), 540),
+        window.setTimeout(() => setPhase('dock'), 790)
       );
     } else {
-      // Expand sequence: dock -> dock-fade -> droplet-bottom -> droplet-left -> sidebar
+      // Exact reverse expand: dock -> dock-fade -> droplet-bottom -> droplet-center -> droplet-left -> sidebar
       setPhase('dock-fade');
       timersRef.current.push(
         window.setTimeout(() => setPhase('droplet-bottom'), 100),
-        window.setTimeout(() => setPhase('droplet-left'), 340),
-        window.setTimeout(() => setPhase('sidebar'), 640)
+        window.setTimeout(() => setPhase('droplet-center'), 320),
+        window.setTimeout(() => setPhase('droplet-left'), 540),
+        window.setTimeout(() => setPhase('sidebar'), 790)
       );
     }
 
@@ -221,7 +224,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dockTop = viewport.h - 20 - dockH;
   const dropletLeftX = 16;
   const dropletLeftTop = Math.round(viewport.h / 2 - dropletSize / 2);
-  const dropletBottomLeft = Math.round(viewport.w / 2 - dropletSize / 2);
+  const dropletCenterX = Math.round(viewport.w / 2 - dropletSize / 2);
+  const dropletCenterTop = Math.round(viewport.h / 2 - dropletSize / 2);
+  const dropletBottomLeft = dropletCenterX;
   const dropletBottomTop = viewport.h - 20 - dropletSize;
 
   const targetBox = (() => {
@@ -248,16 +253,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           scaleX: 0.96,
           scaleY: 1.05,
         };
+      case 'droplet-center':
+        // Passing smoothly through the exact center of the screen
+        return {
+          left: dropletCenterX,
+          top: dropletCenterTop,
+          width: dropletSize,
+          height: dropletSize,
+          borderRadius: 9999,
+          scaleX: 1.06,
+          scaleY: 0.94,
+        };
       case 'droplet-bottom':
-        // Slight horizontal stretch during curved flight toward bottom-center
+        // Landing cleanly above bottom-center before expanding into Dock
         return {
           left: dropletBottomLeft,
           top: dropletBottomTop,
           width: dropletSize,
           height: dropletSize,
           borderRadius: 9999,
-          scaleX: 1.05,
-          scaleY: 0.95,
+          scaleX: 0.95,
+          scaleY: 1.05,
         };
       case 'dock':
       case 'dock-fade':
@@ -273,17 +289,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   })();
 
-  const isDropletPhase = phase === 'droplet-left' || phase === 'droplet-bottom';
+  const isDropletPhase = phase === 'droplet-left' || phase === 'droplet-center' || phase === 'droplet-bottom';
   const showSidebarContent = phase === 'sidebar';
   const showDockContent = phase === 'dock';
   const showCenteredDropletLogo =
-    phase === 'sidebar-fade' || phase === 'droplet-left' || phase === 'droplet-bottom' || phase === 'dock-fade';
+    phase === 'sidebar-fade' ||
+    phase === 'droplet-left' ||
+    phase === 'droplet-center' ||
+    phase === 'droplet-bottom' ||
+    phase === 'dock-fade';
 
-  // Symmetrical curved arc trajectory: separate x (easeInOut) & y (easeOut) in both directions
+  // Symmetrical curved arc trajectory: identical spring & easing in both directions
   const shellTransition = isDropletPhase
     ? {
-        left: { duration: 0.44, ease: [0.42, 0, 0.58, 1] as const },
-        top: { duration: 0.34, ease: [0.16, 1, 0.3, 1] as const },
+        left: { duration: 0.34, ease: [0.42, 0, 0.58, 1] as const },
+        top: { duration: 0.34, ease: [0.22, 1, 0.36, 1] as const },
         width: NAV_SPRING,
         height: NAV_SPRING,
         borderRadius: NAV_SPRING,

@@ -302,6 +302,7 @@ export const App: React.FC = () => {
           onLogout={async () => {
             await signOutSupabase();
             setCurrentUser(null);
+            setActiveView('dashboard');
             setData(EMPTY_DATA);
           }}
         />

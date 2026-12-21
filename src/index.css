@@ -286,9 +286,20 @@ html, body, #root {
   vertical-align: middle;
 }
 
+.agri-table tbody tr {
+  position: relative;
+  transition:
+    transform 200ms ease-out,
+    background-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+
 .agri-table tbody tr:hover {
-  background-color: var(--row-hover) !important;
+  background-color: rgba(236, 253, 245, 0.90) !important;
   color: #07281c !important;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px -4px rgba(7, 40, 28, 0.14);
+  z-index: 3;
 }
 
 .agri-table.merged-split-table tbody tr {
@@ -299,6 +310,8 @@ html, body, #root {
 .agri-table.merged-split-table tbody tr:hover {
   background-color: #d7eee4 !important;
   color: #0b2418 !important;
+  transform: none;
+  box-shadow: none;
 }
 
 .agri-table.merged-split-table tbody td.merged-cell {
