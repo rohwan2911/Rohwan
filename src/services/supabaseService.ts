@@ -67,26 +67,124 @@ function writeLocalMetaMap<T>(key: string, map: Record<string, T>) {
   } catch {}
 }
 
+function upsertCloudMetadata(namespace: string, entityId: string, payload: unknown): void {
+  if (!isSupabaseConfigured || !namespace || !entityId) return;
+  void supabase
+    .from('app_metadata')
+    .upsert(
+      {
+        namespace,
+        entity_id: entityId,
+        payload,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'namespace,entity_id' }
+    )
+    .then(({ error }) => {
+      if (error) {
+        console.warn(`[app_metadata] sync failed (${namespace}/${entityId}):`, error.message);
+      }
+    });
+}
+
+function deleteCloudMetadata(namespace: string, entityId: string): void {
+  if (!isSupabaseConfigured || !namespace || !entityId) return;
+  void supabase
+    .from('app_metadata')
+    .delete()
+    .eq('namespace', namespace)
+    .eq('entity_id', entityId)
+    .then(({ error }) => {
+      if (error) {
+        console.warn(`[app_metadata] delete failed (${namespace}/${entityId}):`, error.message);
+      }
+    });
+}
+
+export function saveBookingPartnerHandoff(orderId: string, payload: Record<string, unknown>): void {
+  if (!orderId) return;
+  try {
+    localStorage.setItem(`green_agri_booking_partner_${orderId}`, JSON.stringify(payload));
+  } catch {}
+  upsertCloudMetadata('booking_partner_handoff', orderId, payload);
+}
+
+async function hydrateAllCloudMetadata(): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  try {
+    const { data: rows, error } = await supabase
+      .from('app_metadata')
+      .select('namespace, entity_id, payload');
+    if (error || !Array.isArray(rows) || rows.length === 0) return;
+
+    const orderMap = readOrderLogisticsMetaMap();
+    const proposalMap = readProposalExtraMetaMap();
+    const consigneeMap = readLocalMetaMap<ConsigneeExtraMeta>(CONSIGNEE_EXTRA_META_KEY);
+    const inquiryMap = readLocalMetaMap<InquiryExtraMeta>(INQUIRY_EXTRA_META_KEY);
+
+    let orderChanged = false;
+    let proposalChanged = false;
+    let consigneeChanged = false;
+    let inquiryChanged = false;
+
+    for (const row of rows as Array<{ namespace: string; entity_id: string; payload: any }>) {
+      const ns = String(row.namespace || '');
+      const id = String(row.entity_id || '');
+      const p = row.payload && typeof row.payload === 'object' ? row.payload : null;
+      if (!ns || !id || !p) continue;
+
+      if (ns === 'order_logistics_meta') {
+        orderMap[id] = { ...(orderMap[id] || { order_id: id }), ...p, order_id: id };
+        orderChanged = true;
+      } else if (ns === 'proposal_extra_meta') {
+        proposalMap[id] = { ...(proposalMap[id] || {}), ...p, order_id: id };
+        proposalChanged = true;
+      } else if (ns === 'consignee_extra_meta') {
+        consigneeMap[id] = { ...(consigneeMap[id] || {}), ...p };
+        consigneeChanged = true;
+      } else if (ns === 'inquiry_extra_meta') {
+        inquiryMap[id] = { ...(inquiryMap[id] || {}), ...p };
+        inquiryChanged = true;
+      } else if (ns === 'booking_partner_handoff') {
+        try {
+          localStorage.setItem(`green_agri_booking_partner_${id}`, JSON.stringify(p));
+        } catch {}
+      }
+    }
+
+    if (orderChanged) writeLocalMetaMap(ORDER_META_STORAGE_KEY, orderMap);
+    if (proposalChanged) writeLocalMetaMap(PROPOSAL_META_STORAGE_KEY, proposalMap);
+    if (consigneeChanged) writeLocalMetaMap(CONSIGNEE_EXTRA_META_KEY, consigneeMap);
+    if (inquiryChanged) writeLocalMetaMap(INQUIRY_EXTRA_META_KEY, inquiryMap);
+  } catch (err) {
+    console.warn('[app_metadata] hydrate skipped:', err);
+  }
+}
+
 function saveConsigneeExtraMeta(consigneeId: string, patch: ConsigneeExtraMeta) {
   if (!consigneeId) return;
   const map = readLocalMetaMap<ConsigneeExtraMeta>(CONSIGNEE_EXTRA_META_KEY);
   const prev = map[consigneeId] || {};
-  map[consigneeId] = {
+  const next: ConsigneeExtraMeta = {
     default_pod: patch.default_pod !== undefined ? patch.default_pod : prev.default_pod,
     warehouse_address: patch.warehouse_address !== undefined ? patch.warehouse_address : prev.warehouse_address,
   };
+  map[consigneeId] = next;
   writeLocalMetaMap(CONSIGNEE_EXTRA_META_KEY, map);
+  upsertCloudMetadata('consignee_extra_meta', consigneeId, next);
 }
 
 function saveInquiryExtraMeta(orderId: string, patch: InquiryExtraMeta) {
   if (!orderId) return;
   const map = readLocalMetaMap<InquiryExtraMeta>(INQUIRY_EXTRA_META_KEY);
   const prev = map[orderId] || {};
-  map[orderId] = {
+  const next: InquiryExtraMeta = {
     pod: patch.pod !== undefined ? patch.pod : prev.pod,
     warehouse_address: patch.warehouse_address !== undefined ? patch.warehouse_address : prev.warehouse_address,
   };
+  map[orderId] = next;
   writeLocalMetaMap(INQUIRY_EXTRA_META_KEY, map);
+  upsertCloudMetadata('inquiry_extra_meta', orderId, next);
 }
 
 function removeInquiryExtraMeta(orderId: string) {
@@ -96,6 +194,7 @@ function removeInquiryExtraMeta(orderId: string) {
     delete map[orderId];
     writeLocalMetaMap(INQUIRY_EXTRA_META_KEY, map);
   }
+  deleteCloudMetadata('inquiry_extra_meta', orderId);
 }
 
 export function readOrderLogisticsMetaMap(): Record<string, OrderLogisticsMeta> {
@@ -115,6 +214,7 @@ export function saveOrderLogisticsMeta(orderId: string, patch: Partial<OrderLogi
   try {
     localStorage.setItem(ORDER_META_STORAGE_KEY, JSON.stringify(map));
   } catch {}
+  upsertCloudMetadata('order_logistics_meta', orderId, next);
   return next;
 }
 
@@ -131,7 +231,7 @@ export function saveProposalExtraMeta(orderId: string, meta: ProposalExtraMeta) 
   const map = readProposalExtraMetaMap();
   const prev = map[orderId];
   const immutableQuoteNo = cleanQuoteNoForCustomer(prev?.quotation_no || meta.quotation_no || '', orderId);
-  map[orderId] = {
+  const next: ProposalExtraMeta = {
     ...prev,
     ...meta,
     order_id: orderId,
@@ -139,9 +239,11 @@ export function saveProposalExtraMeta(orderId: string, meta: ProposalExtraMeta) 
     send_count: meta.send_count !== undefined ? meta.send_count : prev?.send_count,
     last_sent_at: meta.last_sent_at !== undefined ? meta.last_sent_at : prev?.last_sent_at,
   };
+  map[orderId] = next;
   try {
     localStorage.setItem(PROPOSAL_META_STORAGE_KEY, JSON.stringify(map));
   } catch {}
+  upsertCloudMetadata('proposal_extra_meta', orderId, next);
 }
 
 export function incrementQuotationSendCount(orderId: string, hasPriorSentLink = false): number {
@@ -155,7 +257,7 @@ export function incrementQuotationSendCount(orderId: string, hasPriorSentLink = 
       : 0;
   const nextCount = baseCount + 1;
   const immutableQuoteNo = cleanQuoteNoForCustomer(prev?.quotation_no || '', orderId);
-  map[orderId] = {
+  const next: ProposalExtraMeta = {
     ...(prev || {}),
     order_id: orderId,
     quotation_no: immutableQuoteNo,
@@ -169,9 +271,11 @@ export function incrementQuotationSendCount(orderId: string, hasPriorSentLink = 
     send_count: nextCount,
     last_sent_at: new Date().toISOString(),
   };
+  map[orderId] = next;
   try {
     localStorage.setItem(PROPOSAL_META_STORAGE_KEY, JSON.stringify(map));
   } catch {}
+  upsertCloudMetadata('proposal_extra_meta', orderId, next);
   return nextCount;
 }
 
@@ -255,6 +359,8 @@ export async function fetchAllAppData(): Promise<AppDataState> {
   if (errors.length > 0) {
     throw new Error(errors[0]?.message || 'Lỗi tải dữ liệu từ Supabase.');
   }
+
+  await hydrateAllCloudMetadata();
 
   const consigneeExtraMap = readLocalMetaMap<ConsigneeExtraMeta>(CONSIGNEE_EXTRA_META_KEY);
   const inquiryExtraMap = readLocalMetaMap<InquiryExtraMeta>(INQUIRY_EXTRA_META_KEY);

@@ -69,6 +69,7 @@ import {
 } from '../utils/calculations';
 import { SearchableCombo } from './SearchableCombo';
 import type { PreviewModalTarget } from './Modals';
+import { saveBookingPartnerHandoff } from '../services/supabaseService';
 
 interface XnkCostingViewProps {
   data: AppDataState;
@@ -1395,21 +1396,14 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     setExecOption(mix.hasLcl ? 'FWD_ALL' : 'HYBRID');
     setBookingChannelLock('FWD');
     if (selectedOrderId) {
-      try {
-        localStorage.setItem(
-          `green_agri_booking_partner_${selectedOrderId}`,
-          JSON.stringify({
-            source: 'FWD',
-            fwdName: q.fwdName?.trim() || '',
-            contactEmail: q.contactEmail?.trim() || '',
-            proposedPod: q.proposedPod?.trim() || '',
-            quoteRef: q.quoteRef?.trim() || '',
-            scheduleNote: q.scheduleNote?.trim() || '',
-          })
-        );
-      } catch {
-        // ignore storage quota
-      }
+      saveBookingPartnerHandoff(selectedOrderId, {
+        source: 'FWD',
+        fwdName: q.fwdName?.trim() || '',
+        contactEmail: q.contactEmail?.trim() || '',
+        proposedPod: q.proposedPod?.trim() || '',
+        quoteRef: q.quoteRef?.trim() || '',
+        scheduleNote: q.scheduleNote?.trim() || '',
+      });
     }
     setMultiFwdModalOpen(false);
     onToast('success', `Đã áp dụng giá thực tế từ ${q.fwdName || 'FWD'} (ghi đè dự toán sơ bộ 3 lớp) và khóa chéo kênh Hãng tàu trực tiếp.`);
@@ -2017,20 +2011,13 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       setSelectedScheduleRowKey(row.rowKey);
                       setBookingChannelLock('CARRIER');
                       if (selectedOrderId) {
-                        try {
-                          localStorage.setItem(
-                            `green_agri_booking_partner_${selectedOrderId}`,
-                            JSON.stringify({
-                              source: 'CARRIER',
-                              scheduleId: sid,
-                              shippingLine: sch.shipping_line,
-                              etd: sch.etd,
-                              eta: sch.eta,
-                            })
-                          );
-                        } catch {
-                          // ignore storage quota
-                        }
+                        saveBookingPartnerHandoff(selectedOrderId, {
+                          source: 'CARRIER',
+                          scheduleId: sid,
+                          shippingLine: sch.shipping_line,
+                          etd: sch.etd,
+                          eta: sch.eta,
+                        });
                       }
                       if (mix.total === 0 && !mix.hasLcl && !row.isLcl) {
                         setQ20dc(row.code === "20'DC" ? 1 : 0);
