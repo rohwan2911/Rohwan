@@ -28,12 +28,15 @@ function isLcPaymentOrder(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean 
 function isPaymentGateCleared(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean {
   if (!meta) return false;
   if (isLcPaymentOrder(ord, meta)) {
-    return Boolean(
-      meta.payment_gate_verified ||
-        (meta.lc_chk_expiry && meta.lc_chk_latest_ship && meta.lc_chk_46a_docs && meta.lc_chk_21day_pres)
+    const hasLcEvidence = Boolean(String(meta.deposit_lc_ref || '').trim() && String(meta.deposit_lc_bank || '').trim());
+    const checklistOk = Boolean(
+      meta.lc_chk_expiry && meta.lc_chk_latest_ship && meta.lc_chk_46a_docs && meta.lc_chk_21day_pres
     );
+    return hasLcEvidence && Boolean(meta.payment_gate_verified || checklistOk);
   }
-  return Boolean(meta.payment_gate_verified);
+  const hasDepositAmount = toNum(meta.deposit_amount_usd) > 0;
+  const hasTtRef = Boolean(String(meta.deposit_lc_ref || '').trim());
+  return Boolean(meta.payment_gate_verified && hasDepositAmount && hasTtRef);
 }
 
 function formatCutoffCountdown(iso?: string): { text: string; tone: 'ok' | 'warn' | 'overdue' } | null {

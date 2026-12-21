@@ -81,6 +81,7 @@ import {
 
 interface MasterDataViewProps {
   activeView: Extract<ViewId, 'master-products' | 'xnk-shipping' | 'xnk-rates' | 'admin-templates' | 'admin-users'>;
+  role?: import('../types').RoleType;
   data: AppDataState;
   quickSearch: string;
   highlightedId?: string;
@@ -367,6 +368,7 @@ const ShippingLineLogoBadge: React.FC<{
 
 export const MasterDataView: React.FC<MasterDataViewProps> = ({
   activeView,
+  role,
   data,
   quickSearch,
   highlightedId,
@@ -565,6 +567,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   }, [tagEditor, tagEditorTab]);
 
   if (activeView === 'master-products') {
+    const isProductReadOnly = role === 'XNK';
+    const canViewUnitCost = role !== 'SALES';
     const list = data.products.filter((p) => {
       if (prodGroup !== 'ALL' && (p.product_group || '').trim() !== prodGroup) return false;
       if (!qLower) return true;
@@ -660,27 +664,34 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const locked = prodGroup === 'ALL' ? '' : prodGroup;
-              setProdModal({
-                open: true,
-                isEdit: false,
-                lockedGroup: locked,
-                rows: [createBlankProductDraft(locked)],
-              });
-            }}
-            className="agri-btn-gold flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" /> Thêm Sản phẩm
-          </button>
+          {!isProductReadOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                const locked = prodGroup === 'ALL' ? '' : prodGroup;
+                setProdModal({
+                  open: true,
+                  isEdit: false,
+                  lockedGroup: locked,
+                  rows: [createBlankProductDraft(locked)],
+                });
+              }}
+              className="agri-btn-gold flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" /> Thêm Sản phẩm
+            </button>
+          )}
         </div>
 
         <div className="agri-table-wrap">
           <div className="px-4 py-3 bg-[#0f4a33] border-b border-[#186635]">
             <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
               <Package className="w-4 h-4 text-[#f4d98a]" /> Danh mục Sản phẩm Nông sản Xuất khẩu ({list.length})
+              {isProductReadOnly && (
+                <span className="keep-badge-color ml-2 px-2 py-0.5 rounded-full bg-[#07281c] text-[#f4d98a] text-[10px] font-bold">
+                  Chỉ đọc (XNK)
+                </span>
+              )}
             </h3>
           </div>
           <div className="agri-table-scroll">
@@ -691,13 +702,15 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <th className="text-center whitespace-nowrap">SKU</th>
                   <th className="text-left">NHÓM HÀNG</th>
                   <th className="text-left">TÊN TIẾNG VIỆT / ENGLISH</th>
-                  <th className="text-center whitespace-nowrap">
-                    GIÁ VỐN
-                    <span className="th-unit">(USD/KG)</span>
-                  </th>
+                  {canViewUnitCost && (
+                    <th className="text-center whitespace-nowrap">
+                      GIÁ VỐN
+                      <span className="th-unit">(USD/KG)</span>
+                    </th>
+                  )}
                   <th className="text-center whitespace-nowrap">HS CODE</th>
                   <th className="text-center">LOẠI CONT / NHIỆT ĐỘ</th>
-                  <th className="text-center">THAO TÁC</th>
+                  {!isProductReadOnly && <th className="text-center">THAO TÁC</th>}
                 </tr>
               </thead>
               <tbody>
@@ -712,36 +725,40 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       <div className="font-bold">{p.product_name_vie}</div>
                       <div className="text-[11px] opacity-80">{p.product_name_eng}</div>
                     </td>
-                    <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(p.unit_price)}</td>
+                    {canViewUnitCost && (
+                      <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(p.unit_price)}</td>
+                    )}
                     <td className="text-center font-mono whitespace-nowrap">{normalizePlainText(p.hs_code)}</td>
                     <td className="text-center text-xs">{p.container_type} · {p.storage_temperature}</td>
-                    <td className="text-center">
-                      <div className="inline-flex flex-wrap items-center justify-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProdModal({
-                              open: true,
-                              isEdit: true,
-                              lockedGroup: '',
-                              rows: [productToDraft(p)],
-                            })
-                          }
-                          className="keep-btn-style px-2 py-1 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold cursor-pointer"
-                        >
-                          <Edit3 className="w-3 h-3 inline" /> Sửa
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onRequestConfirm('Xóa sản phẩm?', `Xác nhận xóa ${p.sku_code}?`, () => onDeleteProduct(p.sku_code), true)
-                          }
-                          className="keep-btn-style px-2 py-1 rounded bg-[#8c3b3b] text-white text-[11px] font-bold cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3 inline" />
-                        </button>
-                      </div>
-                    </td>
+                    {!isProductReadOnly && (
+                      <td className="text-center">
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProdModal({
+                                open: true,
+                                isEdit: true,
+                                lockedGroup: '',
+                                rows: [productToDraft(p)],
+                              })
+                            }
+                            className="keep-btn-style px-2 py-1 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3 inline" /> Sửa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onRequestConfirm('Xóa sản phẩm?', `Xác nhận xóa ${p.sku_code}?`, () => onDeleteProduct(p.sku_code), true)
+                            }
+                            className="keep-btn-style px-2 py-1 rounded bg-[#8c3b3b] text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3 inline" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -991,8 +1008,13 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                                     const file = e.target.files?.[0] || null;
                                     e.target.value = '';
                                     if (!file) return;
-                                    if (!file.name.trim().toLowerCase().endsWith('.jpg')) {
-                                      onToast('warning', 'Chỉ hỗ trợ tải lên ảnh định dạng .jpg');
+                                    if (!file.name.trim().toLowerCase().endsWith('.jpg') || (file.type && file.type !== 'image/jpeg')) {
+                                      onToast('warning', 'Chỉ hỗ trợ tải lên ảnh định dạng .jpg (JPEG hợp lệ).');
+                                      return;
+                                    }
+                                    const header = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+                                    if (header.length < 3 || header[0] !== 0xff || header[1] !== 0xd8 || header[2] !== 0xff) {
+                                      onToast('warning', 'Tệp tải lên không phải ảnh JPEG hợp lệ.');
                                       return;
                                     }
                                     if (!row.sku_code.trim()) {

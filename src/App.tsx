@@ -497,6 +497,7 @@ export const App: React.FC = () => {
             activeView === 'admin-users') && (
             <MasterDataView
               activeView={activeView}
+              role={role}
               data={data}
               quickSearch={quickSearch}
               highlightedId={highlightedId}
@@ -603,7 +604,7 @@ export const App: React.FC = () => {
         orderMetaMap={orderMetaMap}
         proposalMetaMap={proposalMetaMap}
         allowQuickAdjust={role === 'SALES' || role === 'ADMIN'}
-        allowInternalView={role === 'SALES' || role === 'XNK' || role === 'ADMIN'}
+        allowInternalView={role === 'XNK' || role === 'ADMIN'}
         onClose={() => setPreviewTarget(null)}
         onConfirmQuickAdjust={async (orderId, newInc, newPrice, validityDays, paymentTerm) => {
           await updateQuotationWorkflow(

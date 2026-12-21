@@ -384,10 +384,10 @@ export interface InsuranceCatalogItem {
 
 export const DEFAULT_INSURANCE_CATALOG: InsuranceCatalogItem[] = [
   { fee_code: 'INS-NONE', scope_or_cont_type: 'ALL', unit_basis: '%_CIF_110', fee_name_vie: 'Không mua bảo hiểm (Người mua tự chịu)', contract_text_eng: 'Insurance excluded (to be covered by Buyer)', standard_rate: 0, provider_or_rule: 'Không phát sinh phí bảo hiểm', isAddon: false },
-  { fee_code: 'INS-ICC-C', scope_or_cont_type: 'DC', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm điều kiện C (ICC C - Tối thiểu)', contract_text_eng: 'Institute Cargo Clauses (C) 110% CIF', standard_rate: 0.08, provider_or_rule: 'Mức tối thiểu CIF (Hàng khô)', isAddon: false },
-  { fee_code: 'INS-ICC-B', scope_or_cont_type: 'DC', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm điều kiện B (ICC B - Trung bình)', contract_text_eng: 'Institute Cargo Clauses (B) 110% CIF', standard_rate: 0.18, provider_or_rule: 'Mức mở rộng trung bình (Hàng khô)', isAddon: false },
-  { fee_code: 'INS-ICC-A', scope_or_cont_type: 'DC', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm mọi rủi ro (ICC A - All Risks)', contract_text_eng: 'Institute Cargo Clauses (A) 110% CIF', standard_rate: 0.25, provider_or_rule: 'Bắt buộc cho CIP / Hàng giá trị cao', isAddon: false },
-  { fee_code: 'INS-FRZ-A', scope_or_cont_type: 'RF', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm hàng đông lạnh (Frozen Food Clauses A)', contract_text_eng: 'Institute Frozen Food Clauses (A) 110% CIF', standard_rate: 0.35, provider_or_rule: 'Khuyến nghị bắt buộc cho Container Lạnh (RF)', isAddon: false },
+  { fee_code: 'INS-ICC-C', scope_or_cont_type: 'DC', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm điều kiện C (ICC C - Tối thiểu)', contract_text_eng: 'Institute Cargo Clauses (C) - CIF', standard_rate: 0.08, provider_or_rule: 'Mức tối thiểu CIF (Hàng khô)', isAddon: false },
+  { fee_code: 'INS-ICC-B', scope_or_cont_type: 'DC', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm điều kiện B (ICC B - Trung bình)', contract_text_eng: 'Institute Cargo Clauses (B) - CIF', standard_rate: 0.18, provider_or_rule: 'Mức mở rộng trung bình (Hàng khô)', isAddon: false },
+  { fee_code: 'INS-ICC-A', scope_or_cont_type: 'DC', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm mọi rủi ro (ICC A - All Risks)', contract_text_eng: 'Institute Cargo Clauses (A) - CIF', standard_rate: 0.25, provider_or_rule: 'Bắt buộc cho CIP / Hàng giá trị cao', isAddon: false },
+  { fee_code: 'INS-FRZ-A', scope_or_cont_type: 'RF', unit_basis: '%_CIF_110', fee_name_vie: 'Bảo hiểm hàng đông lạnh (Frozen Food Clauses A)', contract_text_eng: 'Institute Frozen Food Clauses (A) - CIF', standard_rate: 0.35, provider_or_rule: 'Khuyến nghị bắt buộc cho Container Lạnh (RF)', isAddon: false },
   { fee_code: 'INS-EXT-SWH', scope_or_cont_type: 'ADD-ON', unit_basis: '%_CIF_110', fee_name_vie: 'Điều khoản mở rộng: Rủi ro hấp hơi, nóng ẩm', contract_text_eng: 'incl. Sweating & Heating Clause', standard_rate: 0.05, provider_or_rule: 'Phù hợp nông sản khô đi đường biển dài ngày', isAddon: true },
   { fee_code: 'INS-EXT-WAR', scope_or_cont_type: 'ADD-ON', unit_basis: '%_CIF_110', fee_name_vie: 'Điều khoản mở rộng: Chiến tranh & Đình công', contract_text_eng: 'incl. War & Strikes Clauses', standard_rate: 0.03, provider_or_rule: 'Tuyến qua vùng rủi ro địa chính trị', isAddon: true },
   { fee_code: 'INS-EXT-TPND', scope_or_cont_type: 'ADD-ON', unit_basis: '%_CIF_110', fee_name_vie: 'Điều khoản mở rộng: Trộm cắp & Nước ngọt', contract_text_eng: 'incl. TPND & Fresh Water Damage Clauses', standard_rate: 0.04, provider_or_rule: 'Hàng đóng bao / giá trị cao dễ hư hại nước ngọt', isAddon: true },
@@ -829,7 +829,8 @@ export function computeScheduleOceanAndMissing(sch: ShippingSchedule | null | un
   let fclSurcharge = 0;
   if (mix.total > 0) {
     const fclThc = mix.q20dc * thc20d + dry40Count * thc40d + mix.q20rf * thc20r + rf40Count * thc40r;
-    const docSealFee = billSealShipment > 0 ? billSealShipment : blFee + sealFee * mix.total;
+    const docFee = billSealShipment > 0 ? billSealShipment : blFee;
+    const docSealFee = docFee + sealFee * mix.total;
     fclSurcharge = fclThc + docSealFee + perContFuelPeak * mix.total;
   }
 
@@ -1100,20 +1101,25 @@ export function buildCombinedInsuranceClauseEng(baseCode: string, addonCodes: st
   const baseItem = cat.byCode[bCode];
   let baseText = String(baseItem?.contract_text_eng || baseItem?.fee_name_vie || bCode)
     .replace(/\(\s*\+?\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
+    .replace(/\b\d+(?:\.\d+)?\s*%\s*(?:of\s+)?/gi, '')
+    .replace(/\s{2,}/g, ' ')
     .trim();
   const incUpper = String(incotermCode || '').trim().toUpperCase();
   if (incUpper === 'CIP') {
-    baseText = baseText.replace(/\b110%\s*CIF\b/gi, '110% CIP').replace(/\bCIF\b/gi, 'CIP');
+    baseText = baseText.replace(/\bCIF\b/gi, 'CIP');
   } else if (incUpper === 'CIF') {
-    baseText = baseText.replace(/\b110%\s*CIP\b/gi, '110% CIF').replace(/\bCIP\b/gi, 'CIF');
-  } else if (incUpper && /\b110%\s*(CIF|CIP)\b/i.test(baseText)) {
-    baseText = baseText.replace(/\b110%\s*(CIF|CIP)\b/gi, `110% ${incUpper}`);
+    baseText = baseText.replace(/\bCIP\b/gi, 'CIF');
+  } else if (incUpper && /\b(CIF|CIP)\b/i.test(baseText)) {
+    baseText = baseText.replace(/\b(CIF|CIP)\b/gi, incUpper);
   }
   const addonTexts: string[] = [];
   addonCodes.forEach((ac) => {
     const aItem = cat.byCode[ac.toUpperCase()];
     if (!aItem) return;
-    const txt = String(aItem.contract_text_eng || aItem.fee_name_vie || ac).replace(/^incl\.?\s*/i, '').trim();
+    const txt = String(aItem.contract_text_eng || aItem.fee_name_vie || ac)
+      .replace(/^incl\.?\s*/i, '')
+      .replace(/\(\s*\+?\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
+      .trim();
     if (txt && !addonTexts.includes(txt)) addonTexts.push(txt);
   });
   return addonTexts.length > 0 ? `${baseText} incl. ${addonTexts.join('; ')}` : baseText;
@@ -1225,7 +1231,7 @@ export function suggestCoFormCode(pod?: string, country?: string): string {
 export function computeFreightExpiryStatus(sch: ShippingSchedule) {
   const etdMs = sch.etd ? new Date(sch.etd).getTime() : NaN;
   const etaMs = sch.eta ? new Date(sch.eta).getTime() : NaN;
-  const transitDays = !Number.isNaN(etdMs) && !Number.isNaN(etaMs)
+  const transitDays = !Number.isNaN(etdMs) && !Number.isNaN(etaMs) && etaMs >= etdMs
     ? Math.max(1, Math.round((etaMs - etdMs) / (1000 * 60 * 60 * 24)))
     : 14;
   let baseThreshold = 7;

@@ -801,7 +801,8 @@ export async function saveInquiryRecord(
   const wasQuickCapture = existingInq
     ? isQuickCaptureStatus(existingInq.inquiry_status)
     : Boolean(sourceQuickInq && isQuickCaptureStatus(sourceQuickInq.inquiry_status));
-  const shouldIncrementOrderCount = !isQuickCapture && (!existingInq || wasQuickCapture);
+  // Customer tiering strictly counts COMPLETED orders (not unconfirmed RFQs)
+  const shouldIncrementOrderCount = false;
 
   const resolvedPod = (params.pod ?? params.customerInput.default_pod ?? '').trim();
   const resolvedWarehouse = (params.warehouse_address ?? params.customerInput.warehouse_address ?? '').trim();
@@ -950,25 +951,8 @@ export async function deletePreContractOrder(state: AppDataState, orderId: strin
   const { error } = await supabase.from('inquiry_quotation').delete().eq('order_id', orderId);
   if (error) throw new Error(`Lỗi xóa yêu cầu báo giá: ${error.message}`);
   removeInquiryExtraMeta(orderId);
-
-  const wasQuickCapture = inq ? isQuickCaptureStatus(inq.inquiry_status) : false;
-  if (inq?.consignee_id && !wasQuickCapture) {
-    const cus = state.consignees.find((c) => c.consignee_id === inq.consignee_id);
-    if (cus) {
-      const nextCount = Math.max(0, Math.floor(toNum(cus.order_count)) - 1);
-      if (nextCount === 0 && toNum(cus.order_count) <= 1) {
-        const otherInq = state.inquiries.some((i) => i.order_id !== orderId && i.consignee_id === cus.consignee_id);
-        if (!otherInq) {
-          await supabase.from('consignee_directory').delete().eq('consignee_id', cus.consignee_id);
-          return;
-        }
-      }
-      await supabase
-        .from('consignee_directory')
-        .update({ order_count: nextCount, customer_type: classifyCustomerByCount(nextCount) })
-        .eq('consignee_id', cus.consignee_id);
-    }
-  }
+  // Note: order_count only increments on COMPLETED_ORDER_STATUS, so deleting a pre-contract RFQ does not adjust order_count.
+  void inq;
 }
 
 export async function savePricingProposalRecord(
@@ -1153,6 +1137,7 @@ export async function confirmBuyerSignedContract(order: OrderMaster): Promise<vo
 
 export async function advanceContractMilestone(order: OrderMaster, nextStatus: string): Promise<void> {
   assertConfigured();
+  const prevStatus = String(order.fulfillment_status || '').trim();
   await updateOrderMasterRecord(
     { ...order, fulfillment_status: nextStatus },
     { exact_fulfillment_status: nextStatus, is_locked: true }
@@ -1160,6 +1145,21 @@ export async function advanceContractMilestone(order: OrderMaster, nextStatus: s
   if (nextStatus === COMPLETED_ORDER_STATUS) {
     const { error } = await supabase.from('inquiry_quotation').update({ inquiry_status: COMPLETED_ORDER_STATUS }).eq('order_id', order.order_id);
     if (error) throw new Error(`Lỗi đồng bộ trạng thái hoàn tất RFQ: ${error.message}`);
+
+    if (prevStatus !== COMPLETED_ORDER_STATUS && order.consignee_id) {
+      const { data: cusRow } = await supabase
+        .from('consignee_directory')
+        .select('order_count')
+        .eq('consignee_id', order.consignee_id)
+        .maybeSingle();
+      if (cusRow) {
+        const nextCount = Math.max(0, Math.floor(toNum((cusRow as any).order_count))) + 1;
+        await supabase
+          .from('consignee_directory')
+          .update({ order_count: nextCount, customer_type: classifyCustomerByCount(nextCount) })
+          .eq('consignee_id', order.consignee_id);
+      }
+    }
   }
 }
 

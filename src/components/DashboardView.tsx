@@ -562,10 +562,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const meta = orderMetaMap[ord.order_id];
         const cus = data.consignees.find((c) => c.consignee_id === ord.consignee_id);
         const bkNo = meta?.bk_no || meta?.carrier_bk_no || meta?.fwd_bk_no || '';
+        const stageNum = getOrderStage6Number(ord, meta);
+        const candidates: Array<{ label: string; iso?: string }> =
+          stageNum < 5 && meta
+            ? [
+                { label: 'CFS', iso: meta.cfs_cutoff },
+                { label: 'S/I', iso: meta.si_cutoff },
+                { label: 'VGM', iso: meta.vgm_cutoff },
+                { label: 'CY', iso: meta.cy_cutoff },
+                { label: 'Customs', iso: meta.customs_cutoff },
+                { label: 'Draft B/L', iso: meta.draft_bl_cutoff },
+              ].filter((c) => Boolean(c.iso && String(c.iso).trim()))
+            : [];
+        const sortedCutoffs = candidates
+          .map((c) => ({ ...c, ms: new Date(String(c.iso).replace(' ', 'T')).getTime() }))
+          .filter((c) => !Number.isNaN(c.ms))
+          .sort((a, b) => a.ms - b.ms);
+        const earliestCutoff = sortedCutoffs[0];
+        const cutoffSuffix = earliestCutoff
+          ? ` · Cut-off sớm nhất: ${earliestCutoff.label} ${formatDateDDMMYYYY(String(earliestCutoff.iso))}`
+          : '';
         return {
           id: ord.order_id,
           label: `${ord.contract_no} · ${cus?.consignee_name || ord.consignee_id}`,
-          sub: bkNo ? `BK: ${bkNo}` : `${fmtUSD(ord.contract_value)} · ${ord.pod || '-'}`,
+          sub: (bkNo ? `BK: ${bkNo}` : `${fmtUSD(ord.contract_value)} · ${ord.pod || '-'}`) + cutoffSuffix,
         };
       });
 

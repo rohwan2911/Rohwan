@@ -1153,6 +1153,10 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const comparisonRows = useMemo(() => {
     const iccCRate = toNum(insuranceCatalog.byCode['INS-ICC-C']?.standard_rate) || 0.08;
     const iccARate = toNum(insuranceCatalog.byCode['INS-ICC-A']?.standard_rate) || 0.25;
+    const frzARate = toNum(insuranceCatalog.byCode['INS-FRZ-A']?.standard_rate) || 0.35;
+    const isColdComparison =
+      mix.reefer > 0 ||
+      itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
     const goodsPack = goodsCost + effectivePackingCost;
     const originFees = (selfTruckChecked ? costing.effSelfTruckVal : fwdTruck) + fullLocalTotal + customsSplit.customsTotal;
     const freightF = (schOceanRes.ocean + schOceanRes.surcharge) > 0
@@ -1168,11 +1172,13 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       let ins = 0;
       let insLabel = '';
       if (row.code === 'CIF') {
-        ins = computeInsurancePremiumExact(exwVal + localAndCustoms + freight, iccCRate);
-        insLabel = `ICC C (${fmtDecimal(iccCRate, 2)}%)`;
+        const rate = isColdComparison ? frzARate : iccCRate;
+        ins = computeInsurancePremiumExact(exwVal + localAndCustoms + freight, rate);
+        insLabel = isColdComparison ? `Frozen A (${fmtDecimal(rate, 2)}%)` : `ICC C (${fmtDecimal(rate, 2)}%)`;
       } else if (row.code === 'CIP') {
-        ins = computeInsurancePremiumExact(exwVal + localAndCustoms + freight, iccARate);
-        insLabel = `ICC A (${fmtDecimal(iccARate, 2)}%)`;
+        const rate = isColdComparison ? frzARate : iccARate;
+        ins = computeInsurancePremiumExact(exwVal + localAndCustoms + freight, rate);
+        insLabel = isColdComparison ? `Frozen A (${fmtDecimal(rate, 2)}%)` : `ICC A (${fmtDecimal(rate, 2)}%)`;
       }
       const total = Math.round((exwVal + appliedFees + ins) * 100) / 100;
       return { row, exwVal, appliedFees, ins, insLabel, total };
@@ -1180,7 +1186,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   }, [
     proposedIncoterms, insuranceCatalog, goodsCost, effectivePackingCost, marginPct,
     selfTruckChecked, costing.effSelfTruckVal, fwdTruck, fullLocalTotal, customsSplit,
-    schOceanRes, mix.hasLcl, fwdOcean, destExtra, importDutyUsd,
+    schOceanRes, mix.hasLcl, mix.reefer, itemsState, data.products, fwdOcean, destExtra, importDutyUsd,
   ]);
 
   const optimalCode = useMemo(() => {
