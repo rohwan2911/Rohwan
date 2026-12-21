@@ -47,6 +47,14 @@ html, body, #root {
   font-variant-numeric: tabular-nums;
 }
 
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #f4d98a;
+  outline-offset: 2px;
+}
+
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: rgba(7, 40, 28, 0.14); border-radius: 99px; }
 ::-webkit-scrollbar-thumb { background: rgba(15, 74, 51, 0.78); border-radius: 99px; }

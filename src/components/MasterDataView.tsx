@@ -660,7 +660,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   prodGroup === grp ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0]'
                 }`}
               >
-                {grp === 'ALL' ? 'ALL' : grp}
+                {grp === 'ALL' ? 'Tất cả' : grp}
               </button>
             ))}
           </div>

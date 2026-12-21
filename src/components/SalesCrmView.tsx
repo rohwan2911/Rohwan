@@ -1371,7 +1371,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     <label className="block font-bold text-[#fff5d6] mb-1">Địa chỉ kho</label>
                     <input
                       value={cusWarehouseAddress}
-                      placeholder="VD: Warehouse / Delivery Address (DAP/DPU/DDP)..."
+                      placeholder="Địa chỉ kho / nơi giao hàng (DAP/DPU/DDP)"
                       onChange={(e) => setCusWarehouseAddress(e.target.value)}
                       className="agri-input"
                     />
@@ -1586,7 +1586,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     Hủy
                   </button>
                   <button type="submit" disabled={rfqSaving} className="agri-btn-gold px-5">
-                    {rfqSaving ? 'Loading...' : 'Lưu & Gửi XNK Tính giá'}
+                    {rfqSaving ? 'Đang gửi...' : 'Lưu & Gửi XNK Tính giá'}
                   </button>
                 </div>
               </form>
@@ -1824,20 +1824,22 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                         <div className="inline-flex flex-wrap justify-center gap-1">
                           {prop && (
                             <>
-                              <button
-                                type="button"
-                                title="Xem Phiếu tính giá nội bộ XNK (5 nhóm chi phí, Giá sàn, Hạn cước)"
-                                onClick={() => onOpenPreview({ kind: 'QUOTATION', orderId: inq.order_id, initialQuotationTemplate: 'INTERNAL_COSTING_SHEET' })}
-                                className="keep-btn-style px-2 py-1 rounded bg-[#07281c] text-[#f4d98a] border border-[#f4d98a]/50 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <FileSpreadsheet className="w-3 h-3" /> Phiếu giá XNK
-                              </button>
+                              {!/sale|kinh doanh/i.test(`${currentUser.role || ''} ${currentUser.department || ''}`) || /admin|quản trị|quản lý|quan tri|quan ly/i.test(`${currentUser.role || ''} ${currentUser.department || ''}`) ? (
+                                <button
+                                  type="button"
+                                  title="Xem Phiếu tính giá nội bộ XNK (5 nhóm chi phí, Giá sàn, Hạn cước)"
+                                  onClick={() => onOpenPreview({ kind: 'QUOTATION', orderId: inq.order_id, initialQuotationTemplate: 'INTERNAL_COSTING_SHEET' })}
+                                  className="keep-btn-style px-2 py-1 rounded bg-[#07281c] text-[#f4d98a] border border-[#f4d98a]/50 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                  <FileSpreadsheet className="w-3 h-3" /> Phiếu giá XNK
+                                </button>
+                              ) : null}
                               <button
                                 type="button"
                                 onClick={() => onOpenPreview({ kind: 'QUOTATION', orderId: inq.order_id, initialQuotationTemplate: 'TMP_QUOTATION_01' })}
-                                className="keep-btn-style px-2.5 py-1 rounded bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold cursor-pointer"
+                                className="keep-btn-style px-2.5 py-1 rounded bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
                               >
-                                {sendCount > 0 ? `Xem & Gửi lại (Lần ${sendCount + 1})` : 'Xem & Gửi Báo giá'}
+                                {sendCount > 0 ? `Gửi lại (Lần ${sendCount + 1})` : 'Gửi Báo giá'}
                               </button>
                             </>
                           )}
@@ -1941,10 +1943,12 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     </tr>
                   );
                 })}
-                {sentQuotationRows.length === 0 && (
+                {visibleQuoteRows.length === 0 && (
                   <tr>
                     <td colSpan={7} className="text-center py-8 opacity-75">
-                      Chưa có báo giá nào sẵn sàng hoặc đã gửi khách hàng. (Các yêu cầu đang chờ XNK tính giá nằm ở mục Danh sách tính giá.)
+                      {quoteSubTab === 'READY'
+                        ? 'Chưa có báo giá nào chờ gửi lần đầu. (Các yêu cầu đang chờ XNK tính giá nằm ở mục Danh sách tính giá.)'
+                        : 'Chưa có báo giá nào đã gửi khách hàng.'}
                     </td>
                   </tr>
                 )}

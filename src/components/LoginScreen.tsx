@@ -112,7 +112,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           <button
             type="button"
             onClick={() => switchMode('login')}
-            className={`py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`min-h-[40px] py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               mode === 'login' ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0] hover:text-white'
             }`}
           >
@@ -122,7 +122,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           <button
             type="button"
             onClick={() => switchMode('register')}
-            className={`py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`min-h-[40px] py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               mode === 'register' ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0] hover:text-white'
             }`}
           >
@@ -269,7 +269,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
             <span>
               {loading
-                ? 'Loading...'
+                ? 'Đang xử lý...'
                 : mode === 'login'
                 ? 'Đăng nhập Hệ thống'
                 : 'Gửi Yêu cầu Đăng ký'}

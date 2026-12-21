@@ -92,7 +92,7 @@ const VIEW_TITLES: Record<ViewId, string> = {
   'sales-customers': 'Danh sách Khách hàng Quốc tế',
   'xnk-pricing': 'Bảng Tính giá XNK · FCL/LCL & Incoterms 2020',
   'xnk-contract': 'Quản lý Hợp đồng Ngoại thương',
-  'xnk-documents': 'Quản lý Tạo Booking & Đặt chỗ Vận tải',
+  'xnk-documents': 'Quản lý Booking & Đặt chỗ',
   'xnk-shipping': 'Lịch tàu & Cước vận chuyển Đường biển',
   'xnk-rates': 'Bảng giá Phụ phí, Bao bì, Bảo hiểm & Container',
   'master-products': 'Danh mục Sản phẩm Nông sản Xuất khẩu',
@@ -480,7 +480,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="min-w-0 flex-1 leading-tight overflow-hidden">
                 <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
                 <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
-                  {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
+                  {translateDepartment(currentUser.department)} · {currentUser.role || 'Nhân viên'}
                 </div>
               </div>
             </div>
@@ -647,7 +647,7 @@ export const TopHeader: React.FC<HeaderProps> = ({
           <div className="text-right leading-tight">
             <div className="text-xs font-bold">{currentUser.full_name}</div>
             <div className="text-[10px] text-[#f4d98a] font-semibold">
-              {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
+              {translateDepartment(currentUser.department)} · {currentUser.role || 'Nhân viên'}
             </div>
           </div>
           <button
@@ -879,7 +879,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                 <div className="min-w-0 leading-tight">
                   <div className="text-xs font-bold text-[#fff5d6] truncate">{currentUser.full_name}</div>
                   <div className="text-[10px] text-[#f4d98a] font-semibold truncate">
-                    {translateDepartment(currentUser.department)} · {currentUser.role || 'Staff'}
+                    {translateDepartment(currentUser.department)} · {currentUser.role || 'Nhân viên'}
                   </div>
                 </div>
               </div>

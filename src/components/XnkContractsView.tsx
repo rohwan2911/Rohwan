@@ -1884,7 +1884,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-extrabold text-[#07281c] uppercase text-[11px] flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-[#0f4a33]" />
-                Gửi Email Đặt chỗ ({isFwd ? 'Forwarder' : 'Hãng tàu'}) · Reply luồng báo giá hoặc Soạn mới
+                Email Đặt chỗ ({isFwd ? 'Forwarder' : 'Hãng tàu'})
               </div>
               <div className="inline-flex rounded-lg overflow-hidden border border-[#186635]">
                 <button

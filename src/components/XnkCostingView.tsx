@@ -2110,7 +2110,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
           </h3>
           <button type="button" disabled={aiLoading} onClick={() => handleAskAi(true)} className="agri-btn-gold flex items-center gap-1.5">
             <Sparkles className="w-4 h-4" />
-            <span>{aiLoading ? 'Loading...' : 'Phân tích đơn hàng bằng AI'}</span>
+            <span>{aiLoading ? 'Đang phân tích...' : 'Phân tích đơn hàng bằng AI'}</span>
           </button>
         </div>
 
@@ -2689,7 +2689,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               className="w-full agri-btn-gold py-2.5 flex items-center justify-center gap-2 text-xs disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>{saving ? 'Loading...' : 'Lưu & Gửi Báo giá cho Kinh doanh'}</span>
+              <span>{saving ? 'Đang lưu...' : 'Lưu & Gửi Sales'}</span>
             </button>
           </div>
         </div>
