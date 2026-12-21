@@ -29,12 +29,12 @@ interface NormalizedThreadItem {
   snippet: string;
 }
 
+function isGmailOAuthAppConfigured(): boolean {
+  return Boolean(process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET);
+}
+
 function isGmailConfigured(): boolean {
-  return Boolean(
-    process.env.GMAIL_CLIENT_ID &&
-      process.env.GMAIL_CLIENT_SECRET &&
-      process.env.GMAIL_REFRESH_TOKEN
-  );
+  return Boolean(isGmailOAuthAppConfigured() && process.env.GMAIL_REFRESH_TOKEN);
 }
 
 function isOutlookConfigured(): boolean {
@@ -45,14 +45,58 @@ function isOutlookConfigured(): boolean {
   );
 }
 
-async function getGmailAccessToken(): Promise<string> {
+async function resolveSupabaseUserId(authHeader: string): Promise<string | null> {
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!token || !supabaseUrl || !anonKey) return null;
+
+  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: anonKey,
+    },
+  });
+  if (!res.ok) return null;
+  const user = (await res.json()) as { id?: string };
+  return user?.id ? String(user.id) : null;
+}
+
+async function loadUserGmailRefreshToken(userId: string | null): Promise<string> {
+  const fallback = (process.env.GMAIL_REFRESH_TOKEN || '').trim();
+  if (!userId) return fallback;
+
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!supabaseUrl || !serviceKey) return fallback;
+
+  const res = await fetch(
+    `${supabaseUrl}/rest/v1/user_gmail_tokens?user_id=eq.${encodeURIComponent(userId)}&select=refresh_token&limit=1`,
+    {
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+      },
+    }
+  );
+  if (!res.ok) return fallback;
+  const rows = (await res.json()) as Array<{ refresh_token?: string }>;
+  const userToken = String(rows?.[0]?.refresh_token || '').trim();
+  return userToken || fallback;
+}
+
+async function getGmailAccessToken(refreshTokenOverride?: string): Promise<string> {
+  const refreshToken = (refreshTokenOverride || process.env.GMAIL_REFRESH_TOKEN || '').trim();
+  if (!refreshToken) {
+    throw new Error('Chưa kết nối Gmail cá nhân. Bấm "Kết nối Gmail" để cấp quyền 1 lần.');
+  }
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: process.env.GMAIL_CLIENT_ID || '',
       client_secret: process.env.GMAIL_CLIENT_SECRET || '',
-      refresh_token: process.env.GMAIL_REFRESH_TOKEN || '',
+      refresh_token: refreshToken,
       grant_type: 'refresh_token',
     }),
   });
@@ -112,8 +156,8 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-async function searchGmailThreads(query: string, maxResults: number): Promise<NormalizedThreadItem[]> {
-  const token = await getGmailAccessToken();
+async function searchGmailThreads(query: string, maxResults: number, refreshToken?: string): Promise<NormalizedThreadItem[]> {
+  const token = await getGmailAccessToken(refreshToken);
   const q = query.trim() || 'quotation OR quote OR freight OR booking';
   const listRes = await fetch(
     `https://gmail.googleapis.com/gmail/v1/users/me/threads?q=${encodeURIComponent(q)}&maxResults=${Math.min(10, Math.max(1, maxResults))}`,
@@ -160,8 +204,8 @@ async function searchGmailThreads(query: string, maxResults: number): Promise<No
   return results.filter((x): x is NormalizedThreadItem => x !== null);
 }
 
-async function createGmailReplyDraft(body: EmailThreadRequest) {
-  const token = await getGmailAccessToken();
+async function createGmailReplyDraft(body: EmailThreadRequest, refreshToken?: string) {
+  const token = await getGmailAccessToken(refreshToken);
   const rawSubject = String(body.subject || 'Booking Request').trim();
   const subject = /^re:/i.test(rawSubject) ? rawSubject : `Re: ${rawSubject}`;
   const to = String(body.to || '').trim();
@@ -351,15 +395,30 @@ export default async function handler(req: any, res: any) {
     }
 
     const provider: EmailProvider = body.provider === 'outlook' ? 'outlook' : 'gmail';
-    if (provider === 'gmail' && !isGmailConfigured()) {
-      res.status(503).json({
-        success: false,
-        needsConfig: true,
-        provider: 'gmail',
-        error:
-          'Chưa cấu hình Gmail / Google Workspace OAuth trên Vercel (cần GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN). Bạn vẫn có thể dùng nút mở Gmail / mailto bên dưới.',
-      });
-      return;
+    let gmailRefreshToken = '';
+    if (provider === 'gmail') {
+      if (!isGmailOAuthAppConfigured()) {
+        res.status(503).json({
+          success: false,
+          needsConfig: true,
+          provider: 'gmail',
+          error:
+            'Chưa cấu hình Gmail / Google Workspace OAuth trên Vercel (cần GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET). Bạn vẫn có thể dùng nút mở Gmail / mailto bên dưới.',
+        });
+        return;
+      }
+      const userId = await resolveSupabaseUserId(String(req.headers?.authorization || ''));
+      gmailRefreshToken = await loadUserGmailRefreshToken(userId);
+      if (!gmailRefreshToken) {
+        res.status(503).json({
+          success: false,
+          needsConfig: true,
+          provider: 'gmail',
+          error:
+            'Bạn chưa kết nối Gmail cá nhân. Hãy bấm nút "Kết nối Gmail" ở khung email để cấp quyền 1 lần.',
+        });
+        return;
+      }
     }
     if (provider === 'outlook' && !isOutlookConfigured()) {
       res.status(503).json({
@@ -376,7 +435,7 @@ export default async function handler(req: any, res: any) {
       const threads =
         provider === 'outlook'
           ? await searchOutlookThreads(String(body.query || ''), Number(body.maxResults || 8))
-          : await searchGmailThreads(String(body.query || ''), Number(body.maxResults || 8));
+          : await searchGmailThreads(String(body.query || ''), Number(body.maxResults || 8), gmailRefreshToken);
       res.status(200).json({ success: true, provider, threads });
       return;
     }
@@ -385,7 +444,7 @@ export default async function handler(req: any, res: any) {
       const draft =
         provider === 'outlook'
           ? await createOutlookReplyDraft(body)
-          : await createGmailReplyDraft(body);
+          : await createGmailReplyDraft(body, gmailRefreshToken);
       res.status(200).json({ success: true, ...draft });
       return;
     }

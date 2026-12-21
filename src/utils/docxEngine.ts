@@ -1457,10 +1457,66 @@ export async function renderPopulatedDocxBytes(
     INCOTERM_OPTIONS: compRows,
   });
 
-  return doc.getZip().generate({
+  const outZip = doc.getZip();
+  try {
+    sanitizeRenderedContractXml(outZip, rows);
+  } catch {
+    // Preserve rendered document if XML post-processing encounters unexpected markup
+  }
+
+  return outZip.generate({
     type: 'uint8array',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sanitizeRenderedContractXml(
+  zip: PizZip,
+  rows: Array<Record<string, string>>
+): void {
+  const zipApi = zip as unknown as PizZipWithFileApi;
+  const docFile = zipApi.file('word/document.xml');
+  if (!docFile) return;
+  let xml = docFile.asText();
+
+  // 1. Collect known SKU codes to hide inside buyer-facing ARTICLE 2 rows (keep Contract No. untouched)
+  const skus = Array.from(
+    new Set(
+      rows
+        .map((r) => String(r.SKU || r.ITEM_SKU || '').trim())
+        .filter((s) => s.length >= 3 && !/^SC-/i.test(s))
+    )
+  );
+  for (const sku of skus) {
+    const skuPattern = new RegExp(`\\s*\\(\\s*${escapeRegExp(sku)}\\s*\\)`, 'gi');
+    xml = xml.replace(skuPattern, '');
+  }
+
+  // 2. Fix empty Grade: | Spec: labels inside paragraph/text nodes
+  xml = xml.replace(/Grade:\s*\|\s*Spec:\s*/gi, '');
+  xml = xml.replace(/Grade:\s*(?=<\/w:t>|\||$)/gi, '');
+  xml = xml.replace(/Spec:\s*(?=<\/w:t>|$)/gi, '');
+  xml = xml.replace(/\|\s*(?=<\/w:t>)/g, '');
+
+  // 3. Fix empty Origin & Crop parentheses "()" -> "VIETNAM" (keep "VIETNAM (2026)" when crop year exists)
+  xml = xml.replace(/(<w:t[^>]*>)\s*\(\s*\)\s*(<\/w:t>)/g, '$1VIETNAM$2');
+  xml = xml.replace(/\s*\(\s*\)/g, '');
+
+  // 4. Default blank Tolerance label -> "±5% at Seller's option"
+  xml = xml.replace(/Tolerance:\s*\)/gi, "Tolerance: ±5% at Seller's option)");
+  xml = xml.replace(/Tolerance:\s*(?=<\/w:t>)/gi, "Tolerance: ±5% at Seller's option");
+
+  // 5. Deduplicate repeated port names like "ROTTERDAM - ROTTERDAM" or "SAVANNAH - SAVANNAH"
+  xml = xml.replace(
+    /\b([A-Za-z][A-Za-z\s]{1,28}?)\s*[-–—]\s*\1\b/gi,
+    '$1'
+  );
+
+  zipApi.file('word/document.xml', xml);
 }
 
 export interface DocxParagraphBlock {

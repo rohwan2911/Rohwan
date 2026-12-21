@@ -177,11 +177,29 @@ export const App: React.FC = () => {
       if (user) {
         await syncData({ silent: true });
       }
+      try {
+        const url = new URL(window.location.href);
+        const gmailStatus = url.searchParams.get('gmail');
+        if (gmailStatus === 'connected') {
+          pushToast('success', 'Đã kết nối Gmail cá nhân thành công! Bạn có thể tìm mail gốc & tạo Draft Reply.');
+          url.searchParams.delete('gmail');
+          url.searchParams.delete('reason');
+          window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        } else if (gmailStatus === 'error') {
+          const reason = url.searchParams.get('reason') || 'unknown';
+          pushToast('error', `Kết nối Gmail thất bại (${reason}).`);
+          url.searchParams.delete('gmail');
+          url.searchParams.delete('reason');
+          window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // ignore URL parse errors
+      }
     })();
     return () => {
       active = false;
     };
-  }, [syncData]);
+  }, [syncData, pushToast]);
 
   const role = useMemo(() => normalizeRole(currentUser?.role, currentUser?.department), [currentUser]);
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FileCheck2, Send, ArrowRightCircle, Ship, FolderOpen, Edit3, Eye, FileDown, ShieldCheck, AlertTriangle, Clock, Plus, Building2, Lock, Unlock, Mail, Copy, ExternalLink } from 'lucide-react';
 import type { AppDataState, OrderLogisticsMeta, OrderMaster, ProposalExtraMeta, SysUser, ViewId } from '../types';
 import {
@@ -18,6 +18,7 @@ import {
 import type { PreviewModalTarget } from './Modals';
 import { SearchableCombo } from './SearchableCombo';
 import { isStoredDocumentPath, openDocumentWithSignedUrl } from '../services/supabaseService';
+import { supabase } from '../lib/supabase';
 
 function isLcPaymentOrder(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean {
   if (meta?.payment_method_type === 'L/C') return true;
@@ -1382,18 +1383,66 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
   >([]);
   const [threadApiNote, setThreadApiNote] = useState('');
   const [creatingDraft, setCreatingDraft] = useState(false);
+  const [gmailConnected, setGmailConnected] = useState<{ connected: boolean; email?: string }>({ connected: false });
+  const [gmailConnecting, setGmailConnecting] = useState(false);
+
+  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token || '';
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/gmail-status', { headers });
+        if (!res.ok || !active) return;
+        const json = await res.json();
+        if (active) {
+          setGmailConnected({ connected: Boolean(json?.connected), email: json?.email || undefined });
+        }
+      } catch {
+        // ignore status check errors when offline/local
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleConnectGmail = async () => {
+    setGmailConnecting(true);
+    setThreadApiNote('');
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/gmail-oauth-start', { headers });
+      const dataRes = await res.json();
+      if (!res.ok || !dataRes?.url) {
+        setThreadApiNote(dataRes?.error || 'Không thể khởi tạo kết nối Gmail OAuth.');
+        return;
+      }
+      window.location.href = dataRes.url;
+    } catch (err: any) {
+      setThreadApiNote(err?.message || 'Lỗi kết nối /api/gmail-oauth-start.');
+    } finally {
+      setGmailConnecting(false);
+    }
+  };
 
   const handleSearchEmailThreads = async () => {
     setThreadSearching(true);
     setThreadApiNote('');
     try {
+      const authHeaders = await getAuthHeaders();
       const q = [meta.booking_contact_email, meta.fwd_name, order.contract_no, order.order_id, deduplicatePortName(order.pod)]
         .filter(Boolean)
         .slice(0, 2)
         .join(' ');
       const res = await fetch('/api/email-thread', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           action: 'search',
           provider: threadProvider,
@@ -1423,9 +1472,10 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
     setCreatingDraft(true);
     setThreadApiNote('');
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/email-thread', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           action: 'create_draft',
           provider: threadProvider,
@@ -1920,25 +1970,47 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
             {emailMode === 'REPLY' && (
               <div className="space-y-2 bg-white/75 p-2.5 rounded-lg border border-[#186635]/30">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-lg overflow-hidden border border-[#186635]/60">
-                    <button
-                      type="button"
-                      onClick={() => setThreadProvider('gmail')}
-                      className={`px-2.5 py-1 text-[10.5px] font-bold cursor-pointer ${
-                        threadProvider === 'gmail' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
-                      }`}
-                    >
-                      Gmail / Workspace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setThreadProvider('outlook')}
-                      className={`px-2.5 py-1 text-[10.5px] font-bold cursor-pointer ${
-                        threadProvider === 'outlook' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
-                      }`}
-                    >
-                      Outlook / M365
-                    </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg overflow-hidden border border-[#186635]/60">
+                      <button
+                        type="button"
+                        onClick={() => setThreadProvider('gmail')}
+                        className={`px-2.5 py-1 text-[10.5px] font-bold cursor-pointer ${
+                          threadProvider === 'gmail' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
+                        }`}
+                      >
+                        Gmail / Workspace
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setThreadProvider('outlook')}
+                        className={`px-2.5 py-1 text-[10.5px] font-bold cursor-pointer ${
+                          threadProvider === 'outlook' ? 'bg-[#0f4a33] text-[#f4d98a]' : 'bg-white text-[#07281c]'
+                        }`}
+                      >
+                        Outlook / M365
+                      </button>
+                    </div>
+                    {threadProvider === 'gmail' && (
+                      <button
+                        type="button"
+                        disabled={gmailConnecting}
+                        onClick={handleConnectGmail}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                          gmailConnected.connected
+                            ? 'bg-[#e2f2eb] text-[#0f4a33] border-[#16977f]'
+                            : 'bg-[#f4d98a] text-[#07281c] border-[#d4a017]'
+                        }`}
+                      >
+                        {gmailConnecting
+                          ? 'Đang mở Google...'
+                          : gmailConnected.connected
+                          ? gmailConnected.email
+                            ? `Đã kết nối: ${gmailConnected.email}`
+                            : 'Đã kết nối Gmail'
+                          : 'Kết nối Gmail'}
+                      </button>
+                    )}
                   </div>
                   <label className="inline-flex items-center gap-1.5 font-bold text-[#07281c] cursor-pointer text-[11px]">
                     <input

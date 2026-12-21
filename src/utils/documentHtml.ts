@@ -77,11 +77,19 @@ GREEN AGRI-EXPORTS CO., LTD`;
 export function buildExportEmailHtml(docType: string, order: OrderMaster, cus?: ConsigneeDirectory): string {
   const isContract = /contract/i.test(docType);
   const route = `${esc(deduplicatePortName(order.pol))} &rarr; ${esc(deduplicatePortName(order.pod))}`;
+  const cleanDocType = String(docType || '').trim();
+  const contractNo = String(order.contract_no || '').trim();
+  const alreadyHasContractNo = Boolean(
+    contractNo && cleanDocType.toLowerCase().includes(contractNo.toLowerCase())
+  );
+  const docLabel = alreadyHasContractNo
+    ? `<strong>${esc(cleanDocType)}</strong> (${route})`
+    : `<strong>${esc(cleanDocType)}</strong> for Contract <strong>${esc(contractNo)}</strong> (${route})`;
   const actionLine = isContract
     ? 'Kindly review the attached contract, sign electronically (or countersign &amp; stamp), and reply with the signed PDF copy so we can proceed with booking and shipment arrangement.'
     : 'Kindly review and confirm if any amendments are required prior to final issuance.';
   return `Dear ${esc(cus?.contact_person || cus?.consignee_name || 'Valued Partner')},<br/><br/>
-Please find attached the <strong>${esc(docType)}</strong> for Contract <strong>${esc(order.contract_no)}</strong> (${route}).<br/>
+Please find attached the ${docLabel}.<br/>
 ${actionLine}<br/><br/>
 Best regards,<br/>
 <strong>Export Documentation Team</strong><br/>
