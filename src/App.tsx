@@ -311,11 +311,17 @@ export const App: React.FC = () => {
           {activeView === 'dashboard' && (
             <DashboardView
               data={data}
+              currentUser={currentUser}
               role={role}
               orderMetaMap={orderMetaMap}
               proposalMetaMap={proposalMetaMap}
               onNavigate={handleNavigate}
               onOpenTimeline={setTimelineOrderId}
+              onSaveInquiry={async (params) => {
+                const saved = await saveInquiryRecord(data, params);
+                await syncData({ silent: true });
+                return saved;
+              }}
               onDeletePreContract={async (orderId) => {
                 await deletePreContractOrder(data, orderId);
                 pushToast('success', `Đã hủy và xóa lead ${orderId}.`);
@@ -324,6 +330,7 @@ export const App: React.FC = () => {
               onRequestConfirm={(title, message, onConfirm, danger) =>
                 setConfirmState({ open: true, title, message, onConfirm, danger })
               }
+              onToast={pushToast}
             />
           )}
 

@@ -163,15 +163,13 @@ html, body, #root {
 
 /* Velvety Deep Emerald Glass Cards (keeps AAA contrast for #fff5d6 / #f4d98a text) */
 .agri-card {
-  background: linear-gradient(155deg, rgba(15, 74, 51, 0.90) 0%, rgba(19, 92, 63, 0.85) 100%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(220, 242, 232, 0.28);
-  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(15, 74, 51, 0.96) 0%, rgba(19, 92, 63, 0.94) 100%);
+  border: 1px solid rgba(191, 224, 208, 0.42);
+  border-radius: 16px;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.18) inset,
-    0 12px 30px -10px rgba(7, 40, 28, 0.36),
-    0 4px 10px -2px rgba(7, 40, 28, 0.14);
+    0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 10px 24px -10px rgba(7, 40, 28, 0.30),
+    0 3px 8px -2px rgba(7, 40, 28, 0.12);
   color: var(--cream-text);
   overflow: visible;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
@@ -179,29 +177,25 @@ html, body, #root {
 
 /* Soft Frosted Jade Inner Card (keeps AAA contrast for #07281c text) */
 .agri-card-inner {
-  background: linear-gradient(180deg, rgba(226, 242, 235, 0.92) 0%, rgba(206, 230, 219, 0.88) 100%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-rim);
+  background: linear-gradient(180deg, rgba(232, 245, 239, 0.97) 0%, rgba(214, 235, 225, 0.96) 100%);
+  border: 1px solid rgba(24, 102, 53, 0.22);
   border-radius: 14px;
   color: #07281c;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.68) inset,
-    0 8px 20px -10px rgba(7, 40, 28, 0.18);
+    0 1px 0 rgba(255, 255, 255, 0.65) inset,
+    0 4px 12px -6px rgba(7, 40, 28, 0.14);
   overflow: visible;
 }
 
-/* Compact Bento Floating Glass Card (clean bright glass bg-white/85 + deep emerald text) */
+/* Compact Bento Floating Card (clean bright fill + deep emerald text) */
 .bento-card {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.90);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #bfe0d0;
   border-radius: 16px;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.95) inset,
-    0 10px 30px -10px rgba(7, 40, 28, 0.12),
-    0 2px 6px -1px rgba(7, 40, 28, 0.05);
+    0 8px 20px -10px rgba(7, 40, 28, 0.12),
+    0 2px 5px -1px rgba(7, 40, 28, 0.05);
   color: #07281c;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
@@ -212,32 +206,29 @@ html, body, #root {
 
 .bento-card-interactive:hover {
   transform: translateY(-4px);
-  border-color: #bfe0d0;
-  background: rgba(255, 255, 255, 0.93);
+  border-color: #8fc7aa;
+  background: #ffffff;
   box-shadow:
     0 1px 0 #ffffff inset,
-    0 18px 34px -10px rgba(7, 40, 28, 0.20),
-    0 4px 12px -2px rgba(7, 40, 28, 0.08);
+    0 14px 28px -10px rgba(7, 40, 28, 0.18),
+    0 4px 10px -2px rgba(7, 40, 28, 0.07);
 }
 
 .agri-table-wrap {
-  background: linear-gradient(155deg, rgba(15, 74, 51, 0.90) 0%, rgba(19, 92, 63, 0.86) 100%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(220, 242, 232, 0.26);
-  border-radius: 18px;
+  background: #0d3b29;
+  border: 1.5px solid #bfe0d0;
+  border-radius: 16px;
   overflow: hidden;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.14) inset,
-    0 14px 28px -12px rgba(7, 40, 28, 0.34);
+    0 1px 0 rgba(255, 255, 255, 0.12) inset,
+    0 12px 24px -12px rgba(7, 40, 28, 0.28);
 }
 
 .agri-table-scroll {
   overflow-x: auto;
   overflow-y: auto;
-  max-height: 540px;
-  padding-top: 4px;
   padding-bottom: 10px;
+  background: #e2f2eb;
 }
 
 .agri-table {
@@ -250,8 +241,8 @@ html, body, #root {
 .agri-table thead th {
   position: sticky;
   top: 0;
-  z-index: 20;
-  background: linear-gradient(180deg, #0f4a33 0%, #135c3f 100%);
+  z-index: 10;
+  background: #0d3b29;
   color: #fff5d6;
   font-weight: 700;
   text-transform: uppercase;
@@ -259,8 +250,18 @@ html, body, #root {
   letter-spacing: 0.03em;
   padding: 10px 12px;
   line-height: 1.25;
-  border-bottom: 1px solid rgba(220, 242, 232, 0.24);
+  border-bottom: 1.5px solid #186635;
   white-space: nowrap;
+}
+
+.agri-table thead th:first-child,
+.agri-table tbody td:first-child {
+  padding-left: 16px;
+}
+
+.agri-table thead th:last-child,
+.agri-table tbody td:last-child {
+  padding-right: 16px;
 }
 
 .agri-table thead th .th-unit {
@@ -285,67 +286,41 @@ html, body, #root {
 
 .agri-table tbody td {
   padding: 9px 12px;
-  border-top: 1px solid rgba(15, 74, 51, 0.18);
+  border-top: 1px solid rgba(15, 74, 51, 0.16);
   vertical-align: middle;
 }
 
 .interactive-row {
-  position: relative;
-  z-index: 0;
-  transform: translate3d(0, 0, 0);
-  will-change: transform, box-shadow;
-  transition:
-    transform 200ms ease-out,
-    background-color 200ms ease-out,
-    box-shadow 200ms ease-out;
+  transition: background-color 150ms ease, color 150ms ease;
   cursor: pointer;
 }
 
 .interactive-row:hover {
-  z-index: 10;
-  transform: translate3d(0, -3px, 0);
-  background-color: rgba(236, 253, 245, 0.92) !important;
-  box-shadow: 0 8px 20px -4px rgba(7, 40, 28, 0.16);
+  background-color: rgba(209, 250, 229, 0.78) !important;
 }
 
 .agri-table tbody tr {
-  position: relative;
-  z-index: 0;
-  transform: translate3d(0, 0, 0);
-  will-change: transform, box-shadow;
-  transition:
-    transform 200ms ease-out,
-    background-color 200ms ease-out,
-    box-shadow 200ms ease-out;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .agri-table tbody tr:hover {
-  background-color: rgba(236, 253, 245, 0.92) !important;
+  background-color: rgba(209, 250, 229, 0.78) !important;
   color: #07281c !important;
-  transform: translate3d(0, -3px, 0);
-  box-shadow: 0 8px 20px -4px rgba(7, 40, 28, 0.16);
-  z-index: 10;
-  cursor: pointer;
 }
 
 .agri-table.merged-split-table tbody tr {
   background-color: #d7eee4 !important;
   color: #0b2418 !important;
+  content-visibility: auto;
+  contain-intrinsic-size: 48px;
 }
 
 .agri-table.merged-split-table tbody tr:hover {
-  background-color: rgba(236, 253, 245, 0.94) !important;
+  background-color: rgba(209, 250, 229, 0.85) !important;
   color: #07281c !important;
-  transform: translate3d(0, -3px, 0);
-  box-shadow: 0 8px 20px -4px rgba(7, 40, 28, 0.16);
-  z-index: 10;
-  cursor: pointer;
 }
 
 .agri-table.merged-split-table.no-split-hover tbody tr.summary-total-row:hover {
-  transform: none;
-  box-shadow: none;
-  z-index: 1;
   cursor: default;
 }
 
@@ -361,7 +336,7 @@ html, body, #root {
 
 .agri-table.merged-split-table tbody td.split-cell {
   background-color: #e2f2eb;
-  transition: background-color 200ms ease-out, color 200ms ease-out;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .agri-table.merged-split-table tbody tr.is-group-alt td.split-cell {
@@ -369,7 +344,7 @@ html, body, #root {
 }
 
 .agri-table.merged-split-table tbody tr:hover td.split-cell {
-  background-color: rgba(236, 253, 245, 0.94) !important;
+  background-color: rgba(209, 250, 229, 0.85) !important;
   color: #07281c !important;
 }
 
@@ -480,14 +455,12 @@ html, body, #root {
 .kpi {
   position: relative;
   border-radius: 20px;
-  border: 1px solid rgba(235, 248, 242, 0.28);
+  border: 1px solid rgba(235, 248, 242, 0.30);
   padding: 16px 18px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.22) inset,
-    0 14px 28px -12px rgba(7, 40, 28, 0.44);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.2s ease;
+    0 1px 0 rgba(255, 255, 255, 0.20) inset,
+    0 10px 22px -12px rgba(7, 40, 28, 0.40);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
   cursor: pointer;
   color: #fff5d6;
 }
@@ -496,17 +469,17 @@ html, body, #root {
   transform: translateY(-4px);
   border-color: rgba(244, 217, 138, 0.62);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.30) inset,
-    0 20px 36px -12px rgba(7, 40, 28, 0.52);
+    0 1px 0 rgba(255, 255, 255, 0.28) inset,
+    0 16px 30px -12px rgba(7, 40, 28, 0.48);
   z-index: 25;
 }
 
-.kpi-1 { background: linear-gradient(135deg, rgba(15, 74, 51, 0.94) 0%, rgba(20, 118, 100, 0.88) 100%); }
-.kpi-2 { background: linear-gradient(135deg, rgba(19, 92, 63, 0.94) 0%, rgba(22, 132, 112, 0.88) 100%); }
-.kpi-3 { background: linear-gradient(135deg, rgba(154, 110, 31, 0.94) 0%, rgba(110, 78, 18, 0.92) 100%); }
-.kpi-4 { background: linear-gradient(135deg, rgba(35, 98, 52, 0.94) 0%, rgba(19, 72, 36, 0.90) 100%); }
-.kpi-5 { background: linear-gradient(135deg, rgba(24, 92, 108, 0.94) 0%, rgba(14, 62, 74, 0.90) 100%); }
-.kpi-6 { background: linear-gradient(135deg, rgba(64, 102, 36, 0.94) 0%, rgba(40, 68, 22, 0.90) 100%); }
+.kpi-1 { background: linear-gradient(135deg, #0f4a33 0%, #147664 100%); }
+.kpi-2 { background: linear-gradient(135deg, #135c3f 0%, #168470 100%); }
+.kpi-3 { background: linear-gradient(135deg, #9a6e1f 0%, #6e4e12 100%); }
+.kpi-4 { background: linear-gradient(135deg, #236234 0%, #134824 100%); }
+.kpi-5 { background: linear-gradient(135deg, #185c6c 0%, #0e3e4a 100%); }
+.kpi-6 { background: linear-gradient(135deg, #406624 0%, #284416 100%); }
 
 .kpi-popover {
   display: none;
@@ -514,14 +487,12 @@ html, body, #root {
   left: 0;
   right: 0;
   top: calc(100% + 8px);
-  background: rgba(7, 40, 28, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(7, 40, 28, 0.97);
   border: 1px solid rgba(244, 217, 138, 0.65);
   border-radius: 14px;
   padding: 10px;
   z-index: 40;
-  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.38);
   max-height: 220px;
   overflow-y: auto;
 }
@@ -532,15 +503,13 @@ html, body, #root {
 
 .dash-xnk-dark {
   background:
-    radial-gradient(circle at 12% 16%, rgba(22, 151, 127, 0.34) 0%, transparent 48%),
-    linear-gradient(145deg, rgba(7, 40, 28, 0.94) 0%, rgba(15, 74, 51, 0.90) 100%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(220, 242, 232, 0.24);
-  border-radius: 20px;
+    radial-gradient(circle at 12% 16%, rgba(22, 151, 127, 0.28) 0%, transparent 48%),
+    linear-gradient(145deg, #07281c 0%, #0f4a33 100%);
+  border: 1.5px solid #bfe0d0;
+  border-radius: 16px;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.16) inset,
-    0 16px 34px -14px rgba(7, 40, 28, 0.50);
+    0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 12px 26px -14px rgba(7, 40, 28, 0.44);
   color: #f4f8f5;
 }
 

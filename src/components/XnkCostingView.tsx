@@ -622,14 +622,22 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             data.pricingRates
           );
 
+    const parseDateMs = (raw?: string | null): number | null => {
+      const s = String(raw || '').trim();
+      if (!s) return null;
+      const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      const parsed = dmy ? new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])) : new Date(s);
+      const ms = parsed.getTime();
+      return Number.isNaN(ms) ? null : ms;
+    };
+
     const evals = list.map((s) => {
       const res = computeScheduleOceanAndMissing(s, evalMix);
-      const etd = s.etd ? new Date(s.etd) : null;
-      const eta = s.eta ? new Date(s.eta) : null;
-      const isTooTight = Boolean(etd && !Number.isNaN(etd.getTime()) && etd.getTime() < earliest.getTime());
-      const transitDays = etd && eta && !Number.isNaN(etd.getTime()) && !Number.isNaN(eta.getTime())
-        ? Math.max(1, Math.round((eta.getTime() - etd.getTime()) / 86400000))
-        : 999;
+      const etdMs = parseDateMs(s.etd);
+      const etaMs = parseDateMs(s.eta);
+      const isTooTight = etdMs !== null && etdMs < earliest.getTime();
+      const rawTransit = etdMs !== null && etaMs !== null ? Math.round((etaMs - etdMs) / 86400000) : null;
+      const transitDays = rawTransit !== null && Number.isFinite(rawTransit) && rawTransit > 0 ? rawTransit : null;
       return { s, res, hasMissing: res.missing.length > 0, isTooTight, transitDays, totalCost: res.ocean + res.surcharge, leadDays };
     });
 
@@ -640,14 +648,18 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     if (feasible.length > 0) {
       const minCost = Math.min(...feasible.map((e) => e.totalCost));
       const maxCost = Math.max(...feasible.map((e) => e.totalCost));
-      const minTransit = Math.min(...feasible.map((e) => e.transitDays));
-      const maxTransit = Math.max(...feasible.map((e) => e.transitDays));
+      const validTransits = feasible.map((e) => e.transitDays).filter((d): d is number => d !== null && d > 0);
+      const minTransit = validTransits.length > 0 ? Math.min(...validTransits) : null;
+      const maxTransit = validTransits.length > 0 ? Math.max(...validTransits) : null;
       let bestScore = Infinity;
       feasible.forEach((e) => {
         if (e.totalCost === minCost && !cheapestId) cheapestId = e.s.schedule_id;
-        if (e.transitDays === minTransit && !fastestId) fastestId = e.s.schedule_id;
+        if (minTransit !== null && e.transitDays === minTransit && !fastestId) fastestId = e.s.schedule_id;
         const cNorm = maxCost > minCost ? (e.totalCost - minCost) / (maxCost - minCost) : 0;
-        const tNorm = maxTransit > minTransit ? (e.transitDays - minTransit) / (maxTransit - minTransit) : 0;
+        const tNorm =
+          minTransit !== null && maxTransit !== null && maxTransit > minTransit && e.transitDays !== null
+            ? (e.transitDays - minTransit) / (maxTransit - minTransit)
+            : 1;
         const sc = 0.6 * cNorm + 0.4 * tNorm;
         if (sc < bestScore) {
           bestScore = sc;
@@ -1475,7 +1487,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     }));
                     const calc = computeItemPackingAndPallet(it.weight, it.packingCode, it.packingExtra, data.pricingRates);
                     return (
-                      <tr key={idx} className="interactive-row border-t border-[#186635]/30 bg-white/60 relative z-0 hover:z-10 transform-gpu transition-all duration-200 ease-out hover:-translate-y-[3px] hover:bg-emerald-50/90 hover:shadow-[0_8px_20px_-4px_rgba(7,40,28,0.16)] cursor-pointer">
+                      <tr key={idx} className="border-t border-[#186635]/30 bg-white/70 transition-colors duration-150 hover:bg-emerald-100/70">
                         <td className="p-2 text-center font-mono font-bold">{it.sku}</td>
                         <td className="p-2 text-left font-semibold">{it.name}</td>
                         <td className="p-2 text-left">
@@ -2028,7 +2040,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                       <tr
                         key={row.rowKey}
                         onClick={handleSelectFlatRow}
-                        className={`interactive-row relative z-0 hover:z-10 transform-gpu transition-all duration-200 ease-out hover:-translate-y-[3px] hover:bg-emerald-50/90 hover:shadow-[0_8px_20px_-4px_rgba(7,40,28,0.16)] cursor-pointer ${rowIdx % 2 === 1 ? 'is-group-alt' : ''} ${
+                        className={`transition-colors duration-150 hover:bg-emerald-100/70 cursor-pointer ${rowIdx % 2 === 1 ? 'is-group-alt' : ''} ${
                           isSelectedRow ? 'is-split-selected' : ''
                         }`}
                       >
@@ -2041,7 +2053,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                             {ev.isTooTight && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#8c3b3b] text-white text-[9.5px]">Sát ({ev.leadDays}d)</span>}
                             {!ev.isTooTight && sid === scheduleEvaluations.optimalId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9.5px] font-bold">★ Tối ưu</span>}
                             {!ev.isTooTight && sid === scheduleEvaluations.cheapestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#0f4a33] text-white text-[9.5px]">Thấp nhất</span>}
-                            {!ev.isTooTight && sid === scheduleEvaluations.fastestId && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
+                            {!ev.isTooTight && sid === scheduleEvaluations.fastestId && ev.transitDays !== null && ev.transitDays > 0 && <span className="keep-badge-color px-1 py-0.5 rounded bg-[#16977f] text-white text-[9.5px]">Nhanh ({ev.transitDays}d)</span>}
                           </div>
                         </td>
                         <td className="split-cell text-left px-2 text-[11px] max-w-[165px]">
