@@ -663,15 +663,15 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   const [logoError, setLogoError] = React.useState(false);
   return (
     <header className="md:hidden sticky top-0 z-30 bg-[#07281c]/95 backdrop-blur-md border-b border-emerald-200/20 text-[#fff5d6] mobile-safe-top">
-      <div className="h-14 px-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <div className="h-12 px-2.5 flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onOpenMenu}
             aria-label="Mở menu điều hướng"
-            className="w-10 h-10 rounded-xl bg-white/10 active:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-white/10 active:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
           >
-            <Menu className="w-5 h-5 text-[#f4d98a]" />
+            <Menu className="w-4 h-4 text-[#f4d98a]" />
           </button>
           <div className="w-8 h-8 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 shadow overflow-hidden">
             {!logoError ? (
@@ -685,29 +685,30 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               <Sprout className="w-4 h-4 text-[#0f4a33]" />
             )}
           </div>
-          <span className="text-xs font-extrabold tracking-wide text-[#fff5d6] truncate">
-            GREEN AGRI-EXPORTS
+          <span className="text-xs font-extrabold tracking-wide text-[#fff5d6] whitespace-nowrap">
+            <span className="sm:hidden">GREEN AGRI</span>
+            <span className="hidden sm:inline">GREEN AGRI-EXPORTS</span>
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={onManualRefresh}
             disabled={isSyncing}
             aria-label="Đồng bộ dữ liệu"
-            className="w-9 h-9 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center cursor-pointer"
           >
-            <RefreshCw className={`w-4 h-4 text-[#f4d98a] ${isSyncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[#f4d98a] ${isSyncing ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
             onClick={onLogout}
             aria-label="Đăng xuất"
             title={`${currentUser.full_name} — Đăng xuất`}
-            className="w-9 h-9 rounded-full bg-[#8c3b3b]/90 active:bg-[#732e2e] flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full bg-[#8c3b3b]/90 active:bg-[#732e2e] flex items-center justify-center cursor-pointer"
           >
-            <LogOut className="w-4 h-4 text-white" />
+            <LogOut className="w-3.5 h-3.5 text-white" />
           </button>
         </div>
       </div>

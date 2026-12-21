@@ -1023,16 +1023,14 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
       <div className="space-y-4">
         {/* All Inquiries Table (Full RFQs) */}
         <div className="agri-table-wrap">
-          <div className="px-4 py-3 bg-[#0d3b29] border-b border-[#186635] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-extrabold text-[#fff5d6]">Danh sách Yêu cầu Tính giá (RFQ) ({quotationRows.length})</h3>
-              <p className="text-[11px] text-[#9bccb8] mt-0.5">
-                Ghi nhận nhanh (INQ-...) đã chuyển sang Dashboard Sales · Bạn vẫn có thể chọn lead INQ-... bên trong form Tạo RFQ
-              </p>
-            </div>
-            <button type="button" onClick={() => openFullRfqModal()} className="agri-btn-gold flex items-center gap-1.5">
-              <Plus className="w-4 h-4" />
-              <span>Tạo Yêu cầu Tính giá (Full RFQ)</span>
+          <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#0d3b29] border-b border-[#186635] flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-[#fff5d6] truncate">
+              Danh sách RFQ ({quotationRows.length})
+            </h3>
+            <button type="button" onClick={() => openFullRfqModal()} className="agri-btn-gold flex items-center gap-1 shrink-0 whitespace-nowrap">
+              <Plus className="w-3.5 h-3.5" />
+              <span className="sm:hidden">Tạo RFQ</span>
+              <span className="hidden sm:inline">Tạo Yêu cầu Tính giá (Full RFQ)</span>
             </button>
           </div>
           <div className="agri-table-scroll">

@@ -800,9 +800,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="text-3xl font-extrabold mt-1 font-mono text-[#f4d98a]">
                     {salesMetrics.quickLogs.length}
                   </div>
-                  <div className="text-[11px] text-[#fff5d6]/90 mt-1">
-                    Lead ghi nhận nhanh (INQ-...) · Nhập form bên dưới hoặc click dòng để tư vấn
-                  </div>
                 </div>
               </div>
 
@@ -1441,9 +1438,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <h3 className="text-sm font-extrabold text-[#f4d98a]">
                   Theo dõi Chi tiết Đơn hàng
                 </h3>
-                <p className="text-xs text-[#9bccb8]">
-                  Đồng bộ trực tiếp giữa chi tiết thương mại – vận hành và tiến độ 4 mốc thực tế
-                </p>
               </div>
               <div className="w-72 sm:w-80">
                 <SearchableCombo
@@ -1666,12 +1660,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex items-center gap-2">
                 <Ship className="w-4 h-4 text-[#f4d98a]" />
                 <h3 className="text-sm font-extrabold text-[#fff5d6]">
-                  Cảnh báo Hạn Giá Cước Tàu ({freightAlerts.length} tuyến cần lưu ý)
+                  Cảnh báo Hạn Giá Cước Tàu ({freightAlerts.length})
                 </h3>
               </div>
-              <span className="text-[11px] text-[#9bccb8]">
-                Chỉ hiển thị tuyến Sắp hết hạn / Quá hạn · Bấm dòng để mở Lịch tàu &amp; Cước
-              </span>
             </div>
             <div className="agri-table-scroll max-h-[260px]">
               <table className="agri-table">
