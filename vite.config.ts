@@ -44,5 +44,18 @@ export default defineConfig(({ mode }) => {
       port: 3000,
       allowedHosts: true,
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'react-vendor': ['react', 'react-dom'],
+            'supabase-vendor': ['@supabase/supabase-js'],
+            'motion-vendor': ['framer-motion'],
+            'icons-vendor': ['lucide-react'],
+            'docx-vendor': ['docx-preview', 'docxtemplater', 'jszip', 'pizzip', 'mammoth'],
+          },
+        },
+      },
+    },
   };
 });
