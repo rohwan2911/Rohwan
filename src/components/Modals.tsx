@@ -1976,29 +1976,44 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   <Copy className="w-3.5 h-3.5" /> Copy Email
                 </button>
                 {target.kind === 'QUOTATION' && onMarkQuotationSent && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        let storedPath = '';
-                        if (renderedDocxBytes) {
-                          storedPath = (await handleSaveGeneratedToStorage(true)) || '';
+                  <div className="flex-1 flex flex-col gap-1 min-w-[200px]">
+                    <button
+                      type="button"
+                      disabled={busy || isBelowFloor}
+                      onClick={async () => {
+                        if (isBelowFloor) {
+                          onToast('warning', `Giá báo (${fmtUSD(numericAdjPrice)}) thấp hơn Giá sàn (${fmtUSD(floorForSelectedInc)}). Không thể gửi báo giá.`);
+                          return;
                         }
-                        await onMarkQuotationSent(target.orderId, storedPath || emailSubject);
-                        onClose();
-                      } catch (err: any) {
-                        onToast('error', err?.message || 'Lỗi gửi báo giá.');
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                    className="flex-1 agri-btn-gold flex items-center justify-center gap-1.5 text-xs"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Xác nhận Đã gửi Báo giá (Lần {sendCount + 1})</span>
-                  </button>
+                        setBusy(true);
+                        try {
+                          let storedPath = '';
+                          if (renderedDocxBytes) {
+                            storedPath = (await handleSaveGeneratedToStorage(true)) || '';
+                          }
+                          await onMarkQuotationSent(target.orderId, storedPath || emailSubject);
+                          onClose();
+                        } catch (err: any) {
+                          onToast('error', err?.message || 'Lỗi gửi báo giá.');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className={`w-full flex items-center justify-center gap-1.5 text-xs ${
+                        isBelowFloor
+                          ? 'px-3 py-2 rounded-lg bg-slate-400/50 text-slate-200 cursor-not-allowed font-bold'
+                          : 'agri-btn-gold'
+                      }`}
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Xác nhận Đã gửi Báo giá (Lần {sendCount + 1})</span>
+                    </button>
+                    {isBelowFloor && (
+                      <div className="text-[10.5px] font-bold text-[#fca5a5] text-center">
+                        Bị khóa: dưới Giá sàn ({fmtUSD(floorForSelectedInc)})
+                      </div>
+                    )}
+                  </div>
                 )}
                 {target.kind !== 'QUOTATION' && (
                   <button

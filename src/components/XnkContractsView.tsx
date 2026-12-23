@@ -6,6 +6,7 @@ import {
   deduplicatePortName,
   fmtNumber,
   fmtUSD,
+  formatCutoffCountdown,
   formatDateDDMMYYYY,
   getEffectiveFulfillmentStatus,
   getNextContractMilestone,
@@ -34,25 +35,14 @@ function isPaymentGateCleared(ord: OrderMaster, meta?: OrderLogisticsMeta): bool
     const checklistOk = Boolean(
       meta.lc_chk_expiry && meta.lc_chk_latest_ship && meta.lc_chk_46a_docs && meta.lc_chk_21day_pres
     );
-    return hasLcEvidence && Boolean(meta.payment_gate_verified || checklistOk);
+    return hasLcEvidence && checklistOk && Boolean(meta.payment_gate_verified);
   }
   const contractVal = toNum(ord.contract_value);
-  const minDeposit = contractVal > 0 ? Math.round(contractVal * 0.3 * 100) / 100 : 0;
-  const hasDepositAmount = toNum(meta.deposit_amount_usd) > 0 && toNum(meta.deposit_amount_usd) >= minDeposit;
+  if (contractVal <= 0) return false;
+  const minDeposit = Math.round(contractVal * 0.3 * 100) / 100;
+  const hasDepositAmount = toNum(meta.deposit_amount_usd) >= minDeposit;
   const hasTtRef = Boolean(String(meta.deposit_lc_ref || '').trim());
   return Boolean(meta.payment_gate_verified && hasDepositAmount && hasTtRef);
-}
-
-function formatCutoffCountdown(iso?: string): { text: string; tone: 'ok' | 'warn' | 'overdue' } | null {
-  if (!iso) return null;
-  const targetMs = new Date(iso).getTime();
-  if (Number.isNaN(targetMs)) return { text: iso, tone: 'ok' };
-  const diffHrs = (targetMs - Date.now()) / (1000 * 60 * 60);
-  if (diffHrs < 0) return { text: 'Quá hạn', tone: 'overdue' };
-  if (diffHrs < 24) return { text: `Còn ${Math.max(1, Math.round(diffHrs))}h`, tone: 'warn' };
-  const days = Math.floor(diffHrs / 24);
-  const remH = Math.round(diffHrs % 24);
-  return { text: `Còn ${days}d ${remH}h`, tone: 'ok' };
 }
 
 interface XnkContractsViewProps {
@@ -412,15 +402,15 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                                       key={c.label}
                                       title={`${c.label}: ${c.iso}`}
                                       className={`keep-badge-color inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
-                                        cd?.tone === 'overdue'
+                                        cd?.tone === 'danger'
                                           ? 'bg-[#8c3b3b] text-white'
-                                          : cd?.tone === 'warn'
+                                          : cd?.tone === 'warning'
                                           ? 'bg-[#b45309] text-white'
                                           : 'bg-[#0f4a33] text-[#fff5d6]'
                                       }`}
                                     >
                                       <Clock className="w-2.5 h-2.5" />
-                                      {c.label}: {cd?.text || c.iso}
+                                      {c.label}: {cd?.label || c.iso}
                                     </span>
                                   );
                                 })}
@@ -1805,6 +1795,23 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                           onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
                           className="agri-input font-mono text-xs"
                         />
+                        {(() => {
+                          const cd = formatCutoffCountdown((meta as any)[key]);
+                          if (!cd) return null;
+                          return (
+                            <div
+                              className={`mt-0.5 text-[10px] font-mono font-bold ${
+                                cd.tone === 'danger'
+                                  ? 'text-[#8c3b3b]'
+                                  : cd.tone === 'warning'
+                                  ? 'text-[#b45309]'
+                                  : 'text-[#0f4a33]'
+                              }`}
+                            >
+                              {cd.label}
+                            </div>
+                          );
+                        })()}
                       </div>
                     ))}
                   </div>
@@ -1930,6 +1937,23 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                           onChange={(e) => onChangeMeta({ ...meta, [key]: e.target.value })}
                           className="agri-input font-mono text-xs"
                         />
+                        {(() => {
+                          const cd = formatCutoffCountdown((meta as any)[key]);
+                          if (!cd) return null;
+                          return (
+                            <div
+                              className={`mt-0.5 text-[10px] font-mono font-bold ${
+                                cd.tone === 'danger'
+                                  ? 'text-[#8c3b3b]'
+                                  : cd.tone === 'warning'
+                                  ? 'text-[#b45309]'
+                                  : 'text-[#0f4a33]'
+                              }`}
+                            >
+                              {cd.label}
+                            </div>
+                          );
+                        })()}
                       </div>
                     ))}
                   </div>

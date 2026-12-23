@@ -38,6 +38,7 @@ import {
   cleanQuoteNoForCustomer,
   computeCustomsSplit,
   computeDomesticTruckingForMix,
+  computeFreightExpiryStatus,
   computeInsurancePremiumExact,
   computeInsuredValueExact,
   computeItemPackingAndPallet,
@@ -351,7 +352,17 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const insuranceCatalog = useMemo(() => getInsuranceCatalog(data.pricingRates), [data.pricingRates]);
 
   const orderOptions = useMemo(() => {
-    const officialInquiries = data.inquiries.filter((i) => !isQuickCaptureStatus(i.inquiry_status));
+    const signedIds = new Set(
+      data.orders
+        .filter((o) => {
+          const st = String(o.fulfillment_status || '').toLowerCase();
+          return st.includes('đã ký') || st.includes('signed') || st.includes('booking') || st.includes('hoàn thành') || st.includes('completed');
+        })
+        .map((o) => o.order_id)
+    );
+    const officialInquiries = data.inquiries.filter(
+      (i) => !isQuickCaptureStatus(i.inquiry_status) && (!signedIds.has(i.order_id) || i.order_id === selectedOrderId)
+    );
     const prioritized = officialInquiries.slice().reverse().sort((a, b) => {
       const aUrgent = isWaitingPricingStatus(a.inquiry_status) || isRepriceRequestedStatus(a.inquiry_status) ? 0 : 1;
       const bUrgent = isWaitingPricingStatus(b.inquiry_status) || isRepriceRequestedStatus(b.inquiry_status) ? 0 : 1;
@@ -365,7 +376,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
         subLabel: `${i.inquiry_status} · ${fmtNumber(i.net_weight_kgs)} KG`,
       };
     });
-  }, [data.inquiries, data.consignees]);
+  }, [data.inquiries, data.consignees, data.orders, selectedOrderId]);
 
   const selectedInq = useMemo(() => data.inquiries.find((i) => i.order_id === selectedOrderId), [data.inquiries, selectedOrderId]);
   const selectedCus = useMemo(() => (selectedInq ? data.consignees.find((c) => c.consignee_id === selectedInq.consignee_id) : undefined), [data.consignees, selectedInq]);
@@ -1211,9 +1222,29 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       onToast('warning', 'Vui lòng chọn Mã đơn hàng ở Khung 1.');
       return;
     }
+    const existingSignedOrder = data.orders.find((o) => o.order_id === selectedOrderId);
+    if (existingSignedOrder) {
+      const st = String(existingSignedOrder.fulfillment_status || '').toLowerCase();
+      if (st.includes('đã ký') || st.includes('signed') || st.includes('booking') || st.includes('hoàn thành') || st.includes('completed')) {
+        onToast('warning', `Đơn ${selectedOrderId} đã ký hợp đồng (${existingSignedOrder.contract_no || 'N/A'}) nên không thể ghi đè giá.`);
+        return;
+      }
+    }
     if (mix.total <= 0 && !mix.hasLcl) {
       onToast('warning', 'Vui lòng nhập ít nhất 1 container hoặc hàng lẻ LCL.');
       return;
+    }
+    const usingCarrierSchedule = bookingChannelLock !== 'FWD' && fwdOcean <= 0 && Boolean(activeSch);
+    if (usingCarrierSchedule && activeSch) {
+      if (schOceanRes.missing.length > 0) {
+        onToast('warning', `Lịch tàu ${activeSch.shipping_line} đang thiếu giá cước cho: ${schOceanRes.missing.join(', ')}. Vui lòng chọn lịch khác hoặc nhập báo giá FWD.`);
+        return;
+      }
+      const exp = computeFreightExpiryStatus(activeSch);
+      if (exp.state === 'EXPIRED') {
+        onToast('warning', `Lịch tàu ${activeSch.shipping_line} đã hết hạn hiệu lực (${formatDateDDMMYYYY(activeSch.expiry_date)}). Vui lòng chọn lịch còn hạn.`);
+        return;
+      }
     }
     if (costing.floorPrice > 0 && costing.finalSelling < costing.floorPrice) {
       onToast(
