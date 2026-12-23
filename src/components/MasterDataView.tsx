@@ -690,7 +690,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               <Package className="w-4 h-4 text-[#f4d98a]" /> Danh mục Sản phẩm Nông sản Xuất khẩu ({list.length})
               {isProductReadOnly && (
                 <span className="keep-badge-color ml-2 px-2 py-0.5 rounded-full bg-[#07281c] text-[#f4d98a] text-[10px] font-bold">
-                  Chỉ đọc (XNK)
+                  Chỉ đọc (Docs)
                 </span>
               )}
             </h3>

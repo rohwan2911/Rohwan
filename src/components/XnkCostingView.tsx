@@ -708,7 +708,11 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   const schOceanRes = useMemo(() => computeScheduleOceanAndMissing(activeSch, mix), [activeSch, mix]);
   const fullLocalTotal = useMemo(() => computeLocalChargesForMix(mix, data.pricingRates), [mix, data.pricingRates]);
   const defaultTruckRate = useMemo(() => computeDomesticTruckingForMix(mix, data.pricingRates), [mix, data.pricingRates]);
-  const customsSplit = useMemo(() => computeCustomsSplit(data.pricingRates), [data.pricingRates]);
+  const customsSplit = useMemo(() => computeCustomsSplit(data.pricingRates, mix.total), [data.pricingRates, mix.total]);
+  const optContainerMix = useMemo(
+    () => solveOptimalContainerMix(itemsState, usePallet, data.products, data.pricingRates),
+    [itemsState, usePallet, data.products, data.pricingRates]
+  );
 
   const insurerOptions = useMemo(
     () => [
@@ -755,13 +759,11 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     [insBaseCode, insAddons, recIncoterm, data.pricingRates]
   );
 
-  // Three-Layer LCL Preliminary Costing Engine (when under 1 container < 15 CBM & no real FWD quote applied yet)
+  // Three-Layer LCL Preliminary Costing Engine (synced with solveOptimalContainerMix <55% usable 20' rule)
   const lclPrelim = useMemo(() => {
     const totalCbm = palletPool.totalCbm;
-    const totalTons = palletPool.totalGrossWeightKg / 1000;
-    const isHeavyCargo = totalTons > 14;
-    const isUnderOneContainer =
-      mix.hasLcl || (mix.total === 0 && !isHeavyCargo && totalCbm > 0 && totalCbm <= 15);
+    const optRecommendsLcl = optContainerMix.dryMode === 'LCL' || optContainerMix.reeferMode === 'LCL';
+    const isUnderOneContainer = mix.hasLcl || (mix.total === 0 && optRecommendsLcl && totalCbm > 0);
     const hasRealFwdOverride = fwdOcean > 0 || Boolean(appliedFwdName);
     const isPrelimActive = isUnderOneContainer && !hasRealFwdOverride;
 
@@ -843,6 +845,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   }, [
     palletPool.totalCbm,
     palletPool.totalGrossWeightKg,
+    optContainerMix,
     mix.hasLcl,
     mix.total,
     mix.reefer,
@@ -1568,10 +1571,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const opt = solveOptimalContainerMix(itemsState, usePallet, data.products, data.pricingRates);
-                        setQ20dc(opt.qty20DC); setQ40dc(opt.qty40DC); setQ40hc(opt.qty40HC);
-                        setQ20rf(opt.qty20RF); setQ40rf(opt.qty40RF); setQ40rh(opt.qty40RH);
-                        onToast('info', 'Đã tính lại tổ hợp Container tối ưu (<15 CBM -> LCL qua FWD).');
+                        setQ20dc(optContainerMix.qty20DC); setQ40dc(optContainerMix.qty40DC); setQ40hc(optContainerMix.qty40HC);
+                        setQ20rf(optContainerMix.qty20RF); setQ40rf(optContainerMix.qty40RF); setQ40rh(optContainerMix.qty40RH);
+                        onToast('info', 'Đã tính lại tổ hợp Container tối ưu (<55% thể tích xếp thực tế cont 20\' -> LCL qua FWD).');
                       }}
                       className="px-2.5 py-1 rounded-lg bg-[#0f4a33] text-[#f4d98a] font-bold text-[11px] cursor-pointer hover:bg-[#07281c]"
                     >
@@ -1613,9 +1615,27 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   const totalCbm = palletPool.totalCbm;
                   const totalTons = palletPool.totalGrossWeightKg / 1000;
                   const refWm = Math.max(1, Math.max(totalTons, totalCbm));
-                  const isHeavyCargo = totalTons > 14;
-                  const isUnderOneCont = !isHeavyCargo && totalCbm > 0 && totalCbm <= 15 && mix.total === 0;
+                  const optParts: string[] = [];
+                  if (optContainerMix.qty20DC > 0) optParts.push(`${optContainerMix.qty20DC} x 20'DC`);
+                  if (optContainerMix.qty40DC > 0) optParts.push(`${optContainerMix.qty40DC} x 40'DC`);
+                  if (optContainerMix.qty40HC > 0) optParts.push(`${optContainerMix.qty40HC} x 40'HC`);
+                  if (optContainerMix.qty20RF > 0) optParts.push(`${optContainerMix.qty20RF} x 20'RF`);
+                  if (optContainerMix.qty40RF > 0) optParts.push(`${optContainerMix.qty40RF} x 40'RF`);
+                  if (optContainerMix.qty40RH > 0) optParts.push(`${optContainerMix.qty40RH} x 40'RH`);
+                  const optHasFcl = optParts.length > 0;
+                  const optHasLcl = optContainerMix.dryMode === 'LCL' || optContainerMix.reeferMode === 'LCL';
+                  const isUnderOneCont = mix.total === 0 && optHasLcl && totalCbm > 0;
                   const unitLabel = lclBasis === 'WM' ? '$/W/M' : lclBasis === 'CBM' ? '$/CBM' : '$/Tấn';
+
+                  const fillLabels: string[] = [];
+                  if (optContainerMix.dryMode !== 'NONE') {
+                    fillLabels.push(`20'DC: ${optContainerMix.dryFillPct20}%`);
+                  }
+                  if (optContainerMix.reeferMode !== 'NONE') {
+                    fillLabels.push(`20'RF: ${optContainerMix.reeferFillPct20}%`);
+                  }
+                  const fillSummary = fillLabels.join(' · ');
+                  const suggestFclOverride = mix.total === 0 && optHasFcl;
 
                   let tierBadge = 'FCL Nguyên Cont';
                   let tierAdvice = 'Khuyên đi nguyên container (FCL) trực tiếp Hãng tàu.';
@@ -1624,21 +1644,26 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   if (totalCbm <= 0) {
                     tierBadge = 'Chưa có hàng';
                     tierAdvice = 'Chọn đơn hàng hoặc nhập khối lượng để tính phân bổ container.';
-                  } else if (isHeavyCargo || totalCbm > 15) {
-                    tierBadge = isHeavyCargo ? 'Hàng nặng (>14 Tấn) → FCL' : '>15 CBM → FCL';
-                    tierAdvice = 'Khuyên đi nguyên container (FCL) trực tiếp Hãng tàu.';
+                  } else if (suggestFclOverride) {
+                    tierBadge = `Đề xuất FCL: ${optParts.join(' + ')} (${fillSummary})`;
+                    tierAdvice = `Khối lượng đạt ${fillSummary} thể tích/tải xếp thực tế cont 20' (≥ 55%). Bấm "Áp dụng đề xuất" để chuyển sang nguyên container.`;
+                    tierTone = 'bg-[#b45309] text-white';
+                  } else if (!optHasLcl && mix.total > 0) {
+                    tierBadge = `FCL (${fillSummary})`;
+                    tierAdvice = 'Đang tối ưu nguyên container (FCL) trực tiếp Hãng tàu.';
+                    tierTone = 'bg-[#0f4a33] text-[#f4d98a]';
                   } else if (totalCbm < 1) {
                     tierBadge = '< 1 CBM · Min 1 W/M';
                     tierAdvice = 'Tối thiểu 1 W/M · Cân nhắc chuyển phát nhanh (Express) hoặc ghép LCL qua FWD.';
                     tierTone = 'bg-[#b45309] text-white';
-                  } else if (totalCbm <= 12) {
-                    tierBadge = '1–12 CBM · LCL qua FWD';
-                    tierAdvice = 'Khuyên ghép LCL qua Forwarder (FWD) · W/M ước tính chỉ mang tính tham khảo, ưu tiên giá thực tế FWD.';
-                    tierTone = 'bg-[#16977f] text-white';
-                  } else {
-                    tierBadge = '13–15 CBM · Vùng giao thoa';
-                    tierAdvice = 'So sánh LCL qua FWD vs. 20\' FCL · Lưu ý cảnh báo phí CFS/CIC/D/O cảng đích khi bán CFR/CIF.';
+                  } else if (optContainerMix.reeferMode === 'LCL') {
+                    tierBadge = `LCL Lạnh (${fillSummary} < 55%)`;
+                    tierAdvice = 'Reefer LCL ít tuyến & chi phí cao · Cân nhắc so sánh báo giá FWD vs. đi nguyên 1×20\'RF FCL.';
                     tierTone = 'bg-[#b45309] text-white';
+                  } else {
+                    tierBadge = `LCL qua FWD (${fillSummary} < 55%)`;
+                    tierAdvice = 'Khuyên ghép LCL qua Forwarder (FWD) · Lưu ý phí CFS/CIC/D/O cảng đích khi bán CFR/CIF.';
+                    tierTone = 'bg-[#16977f] text-white';
                   }
 
                   return (
@@ -1693,10 +1718,29 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                         )}
                       </div>
 
-                      {(mix.hasLcl || isUnderOneCont) && (
-                        <div className="text-[11px] text-[#07281c] bg-white/70 border border-[#186635]/30 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
-                          <AlertTriangle className="w-3.5 h-3.5 text-[#b45309] shrink-0" />
-                          <span>{tierAdvice}</span>
+                      {(mix.hasLcl || isUnderOneCont || suggestFclOverride) && (
+                        <div className="text-[11px] text-[#07281c] bg-white/70 border border-[#186635]/30 rounded-lg px-2.5 py-1 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-[#b45309] shrink-0" />
+                            <span>{tierAdvice}</span>
+                          </div>
+                          {suggestFclOverride && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQ20dc(optContainerMix.qty20DC);
+                                setQ40dc(optContainerMix.qty40DC);
+                                setQ40hc(optContainerMix.qty40HC);
+                                setQ20rf(optContainerMix.qty20RF);
+                                setQ40rf(optContainerMix.qty40RF);
+                                setQ40rh(optContainerMix.qty40RH);
+                                onToast('success', `Đã áp dụng đề xuất: ${optParts.join(' + ')}.`);
+                              }}
+                              className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold text-[10.5px] cursor-pointer hover:bg-[#07281c] whitespace-nowrap"
+                            >
+                              Áp dụng đề xuất
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

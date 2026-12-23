@@ -578,7 +578,14 @@ export function computeOrderPalletSummary(items: OrderItem[], usePallet: boolean
 
 export function resolveContainerSpecs(pricingRates: PricingRate[]) {
   const contRates = pricingRates.filter((r) => String(r.fee_category).toUpperCase() === 'CONTAINER');
-  const one = (feeCode: string, shortCode: string, defKg: number, defCbm: number, defPlt: number) => {
+  const one = (
+    feeCode: string,
+    shortCode: string,
+    defKg: number,
+    defCbm: number,
+    defPlt: number,
+    theoreticalThresholdCbm: number
+  ) => {
     const row = contRates.find((r) => {
       const fc = String(r.fee_code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       const sc = String(r.scope_or_cont_type || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -594,9 +601,15 @@ export function resolveContainerSpecs(pricingRates: PricingRate[]) {
     }
     const maxPayloadKg = rawKg >= 5000 && rawKg <= 40000 ? rawKg : defKg;
 
-    // Normalize usable CBM: guard against unreasonable values
+    // Normalize usable CBM: DB tare_kg stores theoretical ISO internal volume (e.g. 28.3 for 20'RF, 33.2 for 20'DC).
+    // Apply 85% practical stuffing efficiency when value is at/above the theoretical threshold to avoid double-discounting.
     const rawCbm = parseLocaleNumber(row?.tare_kg);
-    const usableCbm = rawCbm >= 10 && rawCbm <= 100 ? rawCbm : defCbm;
+    const usableCbm =
+      rawCbm >= 10 && rawCbm <= 100
+        ? rawCbm >= theoreticalThresholdCbm
+          ? Math.round(rawCbm * 0.85 * 10) / 10
+          : rawCbm
+        : defCbm;
 
     const rawPlt = parseLocaleNumber(row?.max_per_pallet);
     const maxPallets = rawPlt >= 4 && rawPlt <= 40 ? Math.floor(rawPlt) : defPlt;
@@ -609,12 +622,12 @@ export function resolveContainerSpecs(pricingRates: PricingRate[]) {
     };
   };
   return {
-    '20DC': one('CONT-20GP', '20DC', 28200, 28, 10),
-    '40DC': one('CONT-40GP', '40DC', 26700, 58, 20),
-    '40HC': one('CONT-40HC', '40HC', 26500, 67, 21),
-    "20'RF": one('CONT-20RF', "20'RF", 27400, 24, 9),
-    "40'RF": one('CONT-40RF', "40'RF", 29300, 51, 20),
-    "40'RH": one('CONT-40RH', "40'RH", 29000, 59, 20),
+    '20DC': one('CONT-20GP', '20DC', 28200, 28, 10, 30),
+    '40DC': one('CONT-40GP', '40DC', 26700, 58, 20, 62),
+    '40HC': one('CONT-40HC', '40HC', 26500, 67, 21, 70),
+    "20'RF": one('CONT-20RF', "20'RF", 27400, 24, 9, 26),
+    "40'RF": one('CONT-40RF', "40'RF", 29300, 51, 20, 55),
+    "40'RH": one('CONT-40RH', "40'RH", 29000, 59, 20, 63),
   };
 }
 
@@ -839,8 +852,12 @@ export function computeScheduleOceanAndMissing(sch: ShippingSchedule | null | un
   let fclSurcharge = 0;
   if (mix.total > 0) {
     const fclThc = mix.q20dc * thc20d + dry40Count * thc40d + mix.q20rf * thc20r + rf40Count * thc40r;
-    const docFee = billSealShipment > 0 ? billSealShipment : blFee;
-    const docSealFee = docFee + sealFee * mix.total;
+    const docSealFee =
+      blFee > 0
+        ? blFee + sealFee * mix.total
+        : billSealShipment > 0
+        ? billSealShipment + sealFee * Math.max(0, mix.total - 1)
+        : sealFee * mix.total;
     fclSurcharge = fclThc + docSealFee + perContFuelPeak * mix.total;
   }
 
@@ -977,15 +994,18 @@ export function computeDomesticTruckingForMix(mix: ContainerMixState, pricingRat
   return Math.round(matchedTotal * 100) / 100;
 }
 
-export function computeCustomsSplit(pricingRates: PricingRate[]) {
+export function computeCustomsSplit(pricingRates: PricingRate[], containerQty: number = 1) {
   let customsExportUsd = 0;
   let permitsUsd = 0;
+  const contMult = containerQty > 0 ? containerQty : 1;
   pricingRates
     .filter((r) => String(r.fee_category).toUpperCase() === 'CUSTOMS_FEE')
     .forEach((cf) => {
       const name = String(cf.fee_name_vie || cf.fee_code || '').toLowerCase();
-      const fee = toNum(cf.standard_rate);
-      if (/kiểm dịch|phytosanitary|hun trùng|fumigation|c\/o|chứng nhận/i.test(name)) {
+      const unit = String(cf.unit_basis || '').toLowerCase();
+      const baseFee = toNum(cf.standard_rate);
+      const fee = unit.includes('cont') ? baseFee * contMult : baseFee;
+      if (/kiểm dịch|phytosanitary|hun trùng|khử trùng|fumigation|c\/o|chứng nhận/i.test(name)) {
         permitsUsd += fee;
       } else {
         customsExportUsd += fee;
