@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { renderAsync } from 'docx-preview';
 import { SearchableCombo } from './SearchableCombo';
+import { getSupabaseAuthHeaders } from '../lib/supabase';
 import type {
   AppDataState,
   PricingRate,
@@ -2507,7 +2508,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
         const resp = await fetch('/api/gemini', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await getSupabaseAuthHeaders(),
           body: JSON.stringify({
             action: 'smart_fill_hash_markers',
             documentName: tagEditor.templateForm.document_name || tagEditor.templateForm.template_id,

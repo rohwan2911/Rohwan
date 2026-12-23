@@ -69,6 +69,7 @@ import {
   WORKFLOW_STATUS,
 } from '../utils/calculations';
 import { SearchableCombo } from './SearchableCombo';
+import { getSupabaseAuthHeaders } from '../lib/supabase';
 import type { PreviewModalTarget } from './Modals';
 import { saveBookingPartnerHandoff } from '../services/supabaseService';
 
@@ -1096,7 +1097,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     try {
       const resp = await fetch('/api/gemini', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getSupabaseAuthHeaders(),
         body: JSON.stringify({
           orderId: selectedOrderId,
           question: aiQuestion.trim(),
@@ -1346,7 +1347,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       try {
         const resp = await fetch('/api/gemini', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await getSupabaseAuthHeaders(),
           body: JSON.stringify({
             action: 'extract_fwd_quote',
             fileName: file.name,

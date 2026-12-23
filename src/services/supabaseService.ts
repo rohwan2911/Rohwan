@@ -338,7 +338,7 @@ export async function fetchAllAppData(): Promise<AppDataState> {
     supabase.from('template_manager').select('template_id, document_name, google_doc_file_id, target_department, status, supported_placeholders'),
     fetchTemplatePlaceholdersSafe(),
     supabase.from('inquiry_quotation').select('*'),
-    supabase.from('pricing_proposal').select('order_id, xnk_rep, schedule_id, container_type, container_qty, total_freight_local, insurance_cost, goods_cost, recommended_incoterm, final_selling_price, booking_date, booking_status, packing_pallet_cost, insurance_code, total_cartons, total_pallets, pallet_fee, total_gross_weight, total_cbm, proposed_incoterms'),
+    supabase.rpc('get_pricing_proposals_for_role'),
     supabase.from('order_master').select('order_id, contract_no, contract_date, in_charge_staff, consignee_id, sku_code, nw_confirmed_kgs, applied_incoterm, contract_value, payment_terms, pol, pod, fulfillment_status, co_form, contract_link'),
   ]);
 

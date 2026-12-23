@@ -132,6 +132,21 @@ export async function signInWithSupabaseEmail(identifier: string, password: stri
   return userProfile;
 }
 
+export async function getSupabaseAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (!isSupabaseConfigured) return headers;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore session read errors
+  }
+  return headers;
+}
+
 export async function registerWithSupabaseEmail(params: {
   fullName: string;
   email: string;
@@ -143,48 +158,29 @@ export async function registerWithSupabaseEmail(params: {
   }
   const cleanEmail = params.email.trim().toLowerCase();
   const cleanName = params.fullName.trim();
-  // Strictly lock Admin role creation from client-side registration
-  const safeDept: 'SALES' | 'XNK' = params.department === 'XNK' ? 'XNK' : 'SALES';
-  const safeRole: 'Sale' | 'Docs' = safeDept === 'XNK' ? 'Docs' : 'Sale';
 
-  const existing = await fetchSysUserByEmail(cleanEmail);
-  if (existing) {
-    throw new Error(`Email "${cleanEmail}" đã được đăng ký trong hệ thống (${existing.status}).`);
-  }
-
+  // Trigger on_auth_user_created_sync_sys_users atomically creates the sys_users row as PENDING Sale.
+  // Do NOT trust client-supplied role/department/status or perform a duplicate frontend INSERT.
   const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
     email: cleanEmail,
     password: params.password,
     options: {
       data: {
         full_name: cleanName,
-        department: safeDept,
-        role: safeRole,
       },
     },
   });
 
-  if (signUpErr) {
-    throw new Error(signUpErr.message || 'Không thể đăng ký tài khoản.');
-  }
-
-  const suffix = String(Date.now()).slice(-4);
-  const empId = `EMP-${suffix}`;
-  const newUserRow: Omit<SysUser, 'id'> = {
-    employee_id: empId,
-    full_name: cleanName,
-    department: safeDept,
-    role: safeRole,
-    email: cleanEmail,
-    status: 'PENDING',
-  };
-
-  const { error: insertErr } = await supabase.from('sys_users').insert(newUserRow);
-  if (signUpData.session) {
+  if (signUpData?.session) {
     await supabase.auth.signOut();
   }
-  if (insertErr) {
-    throw new Error(`Không thể hoàn tất lưu hồ sơ nhân sự: ${insertErr.message}`);
+
+  if (signUpErr) {
+    const msg = String(signUpErr.message || '');
+    if (/already registered|already exists/i.test(msg)) {
+      throw new Error(`Email "${cleanEmail}" đã được đăng ký trong hệ thống.`);
+    }
+    throw new Error(msg || 'Không thể đăng ký tài khoản.');
   }
 }
 

@@ -1889,9 +1889,27 @@ export async function translateVIEtoENGSmart(
 
   // 3. Server-side Gemini trade-logistics translation for novel/custom Vietnamese phrases
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (typeof window !== 'undefined') {
+      try {
+        for (let i = 0; i < window.sessionStorage.length; i++) {
+          const k = window.sessionStorage.key(i);
+          if (k && /^sb-.*-auth-token/i.test(k)) {
+            const rawSession = JSON.parse(window.sessionStorage.getItem(k) || 'null');
+            const tok = rawSession?.access_token || rawSession?.currentSession?.access_token;
+            if (tok) {
+              headers.Authorization = `Bearer ${tok}`;
+              break;
+            }
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+    }
     const resp = await fetch('/api/gemini', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         action: 'translate_logistics',
         text: raw,

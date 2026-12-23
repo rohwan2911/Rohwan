@@ -439,9 +439,36 @@ export async function runGeminiIncotermAdvisor(body: AiRequestBody, apiKey: stri
   };
 }
 
+async function verifySupabaseJwt(req: any): Promise<boolean> {
+  const authHeader = String(req?.headers?.authorization || req?.headers?.Authorization || '').trim();
+  if (!authHeader.startsWith('Bearer ')) return false;
+  const token = authHeader.slice(7).trim();
+  if (!token) return false;
+  const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseAnonKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  if (!supabaseUrl || !supabaseAnonKey) return false;
+  try {
+    const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     res.status(405).json({ success: false, message: 'Method Not Allowed' });
+    return;
+  }
+  const authorized = await verifySupabaseJwt(req);
+  if (!authorized) {
+    res.status(401).json({ success: false, message: 'Unauthorized: vui lòng đăng nhập để sử dụng AI.' });
     return;
   }
   try {
