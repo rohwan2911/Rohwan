@@ -455,7 +455,21 @@ async function verifySupabaseJwt(req: any): Promise<boolean> {
         Authorization: `Bearer ${token}`,
       },
     });
-    return resp.ok;
+    if (!resp.ok) return false;
+    const user = (await resp.json()) as { id?: string };
+    if (!user?.id) return false;
+    const profRes = await fetch(
+      `${supabaseUrl}/rest/v1/sys_users?id=eq.${encodeURIComponent(user.id)}&select=status&limit=1`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    if (!profRes.ok) return false;
+    const rows = (await profRes.json()) as Array<{ status?: string }>;
+    return String(rows?.[0]?.status || '').trim().toLowerCase() === 'active';
   } catch {
     return false;
   }

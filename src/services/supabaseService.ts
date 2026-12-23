@@ -112,9 +112,7 @@ export function saveBookingPartnerHandoff(orderId: string, payload: Record<strin
 async function hydrateAllCloudMetadata(): Promise<void> {
   if (!isSupabaseConfigured) return;
   try {
-    const { data: rows, error } = await supabase
-      .from('app_metadata')
-      .select('namespace, entity_id, payload');
+    const { data: rows, error } = await supabase.rpc('get_app_metadata_for_role');
     if (error || !Array.isArray(rows) || rows.length === 0) return;
 
     const orderMap = readOrderLogisticsMetaMap();
@@ -996,11 +994,11 @@ export async function savePricingProposalRecord(
 
   saveProposalExtraMeta(cleanRow.order_id, extraMeta);
 
-  const inqPatch: Partial<InquiryQuotation> = {
-    inquiry_status: WORKFLOW_STATUS.PRICED_READY,
-  };
-  if (updatedOrderItemsJson) inqPatch.order_items = updatedOrderItemsJson;
-  const { error: inqErr } = await supabase.from('inquiry_quotation').update(inqPatch).eq('order_id', cleanRow.order_id);
+  const { error: inqErr } = await supabase.rpc('xnk_update_inquiry_after_pricing', {
+    p_order_id: cleanRow.order_id,
+    p_status: WORKFLOW_STATUS.PRICED_READY,
+    p_order_items: updatedOrderItemsJson ?? null,
+  });
   if (inqErr) throw new Error(`Lỗi đồng bộ trạng thái RFQ: ${inqErr.message}`);
 }
 
@@ -1013,7 +1011,14 @@ export async function updateQuotationWorkflow(
   const { error } = await supabase.from('inquiry_quotation').update(patch).eq('order_id', orderId);
   if (error) throw new Error(`Lỗi cập nhật báo giá: ${error.message}`);
   if (proposalPricePatch) {
-    const { error: pErr } = await supabase.from('pricing_proposal').update(proposalPricePatch).eq('order_id', orderId);
+    const { error: pErr } = await supabase.rpc('sale_update_proposal_quote', {
+      p_order_id: orderId,
+      p_incoterm: proposalPricePatch.recommended_incoterm ?? null,
+      p_final_selling_price:
+        proposalPricePatch.final_selling_price !== undefined
+          ? String(proposalPricePatch.final_selling_price)
+          : null,
+    });
     if (pErr) throw new Error(`Lỗi đồng bộ giá đề xuất: ${pErr.message}`);
   }
 }

@@ -1172,7 +1172,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
 
   // Khung 3 comparison rows (synchronized with Khung 4 exact Incoterms 2020 formulas)
   const comparisonRows = useMemo(() => {
-    const iccCRate = toNum(insuranceCatalog.byCode['INS-ICC-C']?.standard_rate) || 0.08;
+    const iccCRate = toNum(insuranceCatalog.byCode['INS-ICC-C']?.standard_rate) || 0.12;
     const iccARate = toNum(insuranceCatalog.byCode['INS-ICC-A']?.standard_rate) || 0.25;
     const frzARate = toNum(insuranceCatalog.byCode['INS-FRZ-A']?.standard_rate) || 0.35;
     const isColdComparison =

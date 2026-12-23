@@ -702,7 +702,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     a.href = url;
     a.download = safeDocFileName;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     onToast('success', `Đã tải xuống file Word (${safeDocFileName}).`);
   };
 

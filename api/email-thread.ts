@@ -45,26 +45,43 @@ function isOutlookConfigured(): boolean {
   );
 }
 
-async function resolveSupabaseUserId(authHeader: string): Promise<string | null> {
+async function resolveActiveSupabaseUserId(authHeader: string): Promise<string | null> {
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   if (!token || !supabaseUrl || !anonKey) return null;
-
-  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: anonKey,
-    },
-  });
-  if (!res.ok) return null;
-  const user = (await res.json()) as { id?: string };
-  return user?.id ? String(user.id) : null;
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: anonKey,
+      },
+    });
+    if (!res.ok) return null;
+    const user = (await res.json()) as { id?: string };
+    const userId = user?.id ? String(user.id) : '';
+    if (!userId) return null;
+    const profRes = await fetch(
+      `${supabaseUrl}/rest/v1/sys_users?id=eq.${encodeURIComponent(userId)}&select=status&limit=1`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: anonKey,
+        },
+      }
+    );
+    if (!profRes.ok) return null;
+    const rows = (await profRes.json()) as Array<{ status?: string }>;
+    const st = String(rows?.[0]?.status || '').trim().toLowerCase();
+    return st === 'active' ? userId : null;
+  } catch {
+    return null;
+  }
 }
 
-async function loadUserGmailRefreshToken(userId: string | null): Promise<string> {
+async function loadUserGmailRefreshToken(userId: string): Promise<string> {
   const fallback = (process.env.GMAIL_REFRESH_TOKEN || '').trim();
-  if (!userId) return fallback;
+  if (!userId) return '';
 
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
@@ -394,6 +411,17 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
+    const userId = await resolveActiveSupabaseUserId(
+      String(req.headers?.authorization || req.headers?.Authorization || '')
+    );
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        error: 'Unauthorized: vui lòng đăng nhập bằng tài khoản Active để sử dụng email.',
+      });
+      return;
+    }
+
     const provider: EmailProvider = body.provider === 'outlook' ? 'outlook' : 'gmail';
     let gmailRefreshToken = '';
     if (provider === 'gmail') {
@@ -407,7 +435,6 @@ export default async function handler(req: any, res: any) {
         });
         return;
       }
-      const userId = await resolveSupabaseUserId(String(req.headers?.authorization || ''));
       gmailRefreshToken = await loadUserGmailRefreshToken(userId);
       if (!gmailRefreshToken) {
         res.status(503).json({

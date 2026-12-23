@@ -1374,7 +1374,9 @@ export function computeSellingPriceScaled(
   if (inc === 'CIP') {
     const baseCfr = cfr > 0 ? cfr : baseSelling;
     if (baseCfr > 0) {
-      return Math.round((baseCfr + computeInsurancePremiumExact(baseCfr, 0.25)) * 100) / 100;
+      const insCode = String(prop.insurance_code || '').toUpperCase();
+      const cipRate = insCode.includes('FRZ') ? 0.35 : 0.25;
+      return Math.round((baseCfr + computeInsurancePremiumExact(baseCfr, cipRate)) * 100) / 100;
     }
   }
   if (inc === 'DAP' || inc === 'DPU' || inc === 'DDP') {

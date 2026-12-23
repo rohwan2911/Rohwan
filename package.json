@@ -8,6 +8,7 @@
     "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "tsc && vite build",
     "lint": "tsc --noEmit",
+    "test": "playwright test tests/formulas.spec.ts --config=tests/playwright.config.ts",
     "preview": "vite preview --port 3000 --host 0.0.0.0"
   },
   "dependencies": {
