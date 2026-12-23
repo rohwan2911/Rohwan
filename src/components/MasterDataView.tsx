@@ -46,6 +46,7 @@ import {
   fmtUSD,
   formatDateDDMMYYYY,
   formatEditableNumber,
+  formatRoleLabel,
   getShippingLineLogoUrl,
   getShippingLineMonogram,
   normalizePlainText,
@@ -2826,7 +2827,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                               </span>
                             ))}
                             {extraCount > 0 && (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-[#07281c] text-[#f4d98a] text-[10.5px] font-bold">
+                              <span className="keep-badge-color inline-block px-1.5 py-0.5 rounded bg-[#07281c] text-[#f4d98a] text-[10.5px] font-bold">
                                 +{extraCount} trường
                               </span>
                             )}
@@ -3641,7 +3642,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                     <td className="text-center font-mono font-bold whitespace-nowrap">{u.employee_id}</td>
                     <td className="text-left font-bold">{u.full_name}</td>
                     <td className="text-center font-bold whitespace-nowrap">{u.department}</td>
-                    <td className="text-center whitespace-nowrap">{u.role}</td>
+                    <td className="text-center whitespace-nowrap">{formatRoleLabel(u.role)}</td>
                     <td className="text-left font-mono text-xs">{u.email}</td>
                     <td className="text-center whitespace-nowrap">
                       <span
@@ -3774,7 +3775,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       ? dept === 'ADMIN'
                         ? 'Admin'
                         : dept === 'XNK'
-                        ? 'XNK'
+                        ? 'Docs'
                         : 'Sale'
                       : usrModal.form!.role;
                     setUsrModal({ ...usrModal, form: { ...usrModal.form!, department: dept, role: syncedRole } });
@@ -3795,10 +3796,10 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   className="agri-input"
                 >
                   <option value="Sale">Sale</option>
-                  <option value="XNK">XNK</option>
+                  <option value="Docs">Docs</option>
                   <option value="Admin">Admin</option>
-                  {!['Sale', 'XNK', 'Admin'].includes(usrModal.form.role) && usrModal.form.role && (
-                    <option value={usrModal.form.role}>{usrModal.form.role}</option>
+                  {!['Sale', 'Docs', 'Admin'].includes(usrModal.form.role) && usrModal.form.role && (
+                    <option value={usrModal.form.role}>{formatRoleLabel(usrModal.form.role)}</option>
                   )}
                 </select>
               </div>

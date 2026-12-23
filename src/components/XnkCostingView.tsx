@@ -39,6 +39,7 @@ import {
   computeCustomsSplit,
   computeDomesticTruckingForMix,
   computeInsurancePremiumExact,
+  computeInsuredValueExact,
   computeItemPackingAndPallet,
   computeLocalChargesForMix,
   computeOrderPalletSummary,
@@ -934,14 +935,17 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
     const defaultFrzPct = toNum(insuranceCatalog.byCode['INS-FRZ-A']?.standard_rate) || 0.35;
     const isColdCargo = mix.reefer > 0 || itemsState.some((it) => isReeferProduct(data.products.find((p) => p.sku_code === it.sku), it.name));
     const routeRiskAddonPct = lclInsRouteRiskBuffer ? 0.05 : 0;
+    const hasManualBaseRateOverride = insBaseCode !== 'INS-NONE' && insBaseRateOverrideStr.trim() !== '';
+    const shareSelectedRate =
+      selectedInsRatePct > 0 && (hasManualBaseRateOverride || (isColdCargo && insBaseCode === 'INS-FRZ-A'));
     const cifRatePct =
-      (recIncoterm === 'CIF' && selectedInsRatePct > 0
+      ((recIncoterm === 'CIF' || shareSelectedRate) && selectedInsRatePct > 0
         ? selectedInsRatePct
         : isColdCargo
         ? defaultFrzPct
         : defaultCifPct) + routeRiskAddonPct;
     const cipRatePct =
-      (recIncoterm === 'CIP' && selectedInsRatePct > 0
+      ((recIncoterm === 'CIP' || shareSelectedRate) && selectedInsRatePct > 0
         ? selectedInsRatePct
         : isColdCargo
         ? defaultFrzPct
@@ -1031,6 +1035,8 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
       cfrSell,
       cifSell,
       cipSell,
+      cifRatePct,
+      cipRatePct,
       effSelfTruckVal,
       selfOceanTotal,
       selfTotal,
@@ -1043,7 +1049,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
   }, [
     goodsCost, effectivePackingCost, marginPct, selfTruckChecked, selfTruckRate, defaultTruckRate,
     fwdTruck, fullLocalTotal, customsSplit, schOceanRes, mix.hasLcl, mix.reefer, itemsState, data.products, fwdOcean,
-    insuranceCatalog, recIncoterm, selectedInsRatePct, includeFreight, destExtra, importDutyUsd,
+    insuranceCatalog, recIncoterm, selectedInsRatePct, insBaseCode, insBaseRateOverrideStr, includeFreight, destExtra, importDutyUsd,
     includeInsurance, manualInsurance, minMarginPct, manualFloorPrice, fwdCustoms, fwdPermits,
     selfOceanChecked, selfCustomsChecked, selfPermitsChecked, execOption, lclPrelim, lclInsRouteRiskBuffer,
   ]);
@@ -2570,13 +2576,9 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-[#0f4a33] pt-0.5 border-t border-[#186635]/15">
                 <span className="font-mono">
-                  V = ((C+F)×1.1)/(1-R) ={' '}
+                  V = ((C+F)×1.1)/(1-1.1×R) ={' '}
                   <strong>
-                    {fmtUSD(
-                      selectedInsRatePct > 0 && selectedInsRatePct < 100
-                        ? (costing.cfrSell * 1.1) / (1 - selectedInsRatePct / 100)
-                        : costing.cfrSell * 1.1
-                    )}
+                    {fmtUSD(computeInsuredValueExact(costing.cfrSell, selectedInsRatePct))}
                   </strong>{' '}
                   · I = R×V
                 </span>
@@ -2649,12 +2651,12 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
             <div className="grid grid-cols-5 gap-1 text-center text-[10px] font-mono">
               {(
                 [
-                  { code: 'EXW', val: costing.exwSell },
-                  { code: 'FOB', val: costing.fobSell },
-                  { code: 'CFR', val: costing.cfrSell },
-                  { code: 'CIF', val: costing.cifSell },
-                  { code: 'CIP', val: costing.cipSell },
-                ] as const
+                  { code: 'EXW', val: costing.exwSell, ratePct: undefined },
+                  { code: 'FOB', val: costing.fobSell, ratePct: undefined },
+                  { code: 'CFR', val: costing.cfrSell, ratePct: undefined },
+                  { code: 'CIF', val: costing.cifSell, ratePct: costing.cifRatePct },
+                  { code: 'CIP', val: costing.cipSell, ratePct: costing.cipRatePct },
+                ] as ReadonlyArray<{ code: string; val: number; ratePct?: number }>
               ).map((ref) => {
                 const isActive = recIncoterm === ref.code;
                 return (
@@ -2662,14 +2664,26 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                     key={ref.code}
                     type="button"
                     onClick={() => applyIncotermToKhung4(ref.code)}
+                    title={
+                      ref.ratePct !== undefined
+                        ? `${ref.code} · R = ${fmtDecimal(ref.ratePct, 2)}%`
+                        : ref.code
+                    }
                     className={`p-1.5 rounded transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-[#f4d98a]/25 border border-[#f4d98a] text-[#fff5d6]'
                         : 'bg-white/10 border border-transparent hover:bg-white/15'
                     }`}
                   >
-                    <div className={isActive ? 'text-[#f4d98a] font-extrabold' : 'text-[#9bccb8]'}>{ref.code}</div>
+                    <div className={isActive ? 'text-[#f4d98a] font-extrabold' : 'text-[#9bccb8]'}>
+                      {ref.code}
+                    </div>
                     <div className="font-bold truncate">{fmtUSD(ref.val)}</div>
+                    {ref.ratePct !== undefined && (
+                      <div className={`text-[9px] leading-tight mt-0.5 ${isActive ? 'text-[#f4d98a]/90' : 'text-[#9bccb8]/85'}`}>
+                        R {fmtDecimal(ref.ratePct, 2)}%
+                      </div>
+                    )}
                   </button>
                 );
               })}

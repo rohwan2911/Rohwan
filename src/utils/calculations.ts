@@ -210,7 +210,7 @@ export function normalizeRole(roleOrDept?: string, deptFallback?: string): RoleT
   const hasAdminKeyword = (s: string) =>
     s.includes('ADMIN') || s.includes('QUAN TRI') || s.includes('QUAN LY') || s.includes('GIAM DOC');
   const hasXnkKeyword = (s: string) =>
-    s.includes('XNK') || s.includes('LOGISTIC') || s.includes('XUAT NHAP KHAU') || s.includes('CHUNG TU') || s.includes('CUOC');
+    s.includes('DOCS') || s.includes('XNK') || s.includes('LOGISTIC') || s.includes('XUAT NHAP KHAU') || s.includes('CHUNG TU') || s.includes('CUOC');
   const hasSalesKeyword = (s: string) =>
     s.includes('SALE') || s.includes('KINH DOANH');
 
@@ -227,6 +227,16 @@ export function normalizeRole(roleOrDept?: string, deptFallback?: string): RoleT
   if (hasAdminKeyword(first) || first.includes('MANAGER')) return 'ADMIN';
   if (hasXnkKeyword(first)) return 'XNK';
   return 'SALES';
+}
+
+export function formatRoleLabel(role?: string): string {
+  const raw = String(role || '').trim();
+  if (!raw) return '';
+  const up = cleanUpperAscii(raw);
+  if (up === 'XNK' || up === 'DOCS') return 'Docs';
+  if (up === 'ADMIN') return 'Admin';
+  if (up === 'SALE' || up === 'SALES') return 'Sale';
+  return raw;
 }
 
 export function translateDepartment(dept?: string): string {
@@ -1123,6 +1133,13 @@ export function buildCombinedInsuranceClauseEng(baseCode: string, addonCodes: st
     if (txt && !addonTexts.includes(txt)) addonTexts.push(txt);
   });
   return addonTexts.length > 0 ? `${baseText} incl. ${addonTexts.join('; ')}` : baseText;
+}
+
+export function computeInsuredValueExact(cfValue: number, ratePct: number): number {
+  const r = Math.max(0, ratePct) / 100;
+  if (cfValue <= 0) return 0;
+  if (r <= 0 || 1.1 * r >= 1) return Math.round(cfValue * 1.1 * 100) / 100;
+  return Math.round(((cfValue * 1.1) / (1 - 1.1 * r)) * 100) / 100;
 }
 
 export function computeInsurancePremiumExact(cfValue: number, ratePct: number): number {

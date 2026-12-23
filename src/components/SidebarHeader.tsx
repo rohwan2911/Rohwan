@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type { RoleType, SysUser, ViewId } from '../types';
-import { translateDepartment } from '../utils/calculations';
+import { formatRoleLabel, translateDepartment } from '../utils/calculations';
 
 export const NAV_SPRING = {
   type: 'spring' as const,
@@ -480,7 +480,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="min-w-0 flex-1 leading-tight overflow-hidden">
                 <div className="text-xs font-bold text-[#fff5d6] whitespace-nowrap truncate">{currentUser.full_name}</div>
                 <div className="text-[10px] text-[#f4d98a] font-semibold whitespace-nowrap truncate">
-                  {translateDepartment(currentUser.department)} · {currentUser.role || 'Nhân viên'}
+                  {translateDepartment(currentUser.department)} · {formatRoleLabel(currentUser.role) || 'Nhân viên'}
                 </div>
               </div>
             </div>
@@ -647,7 +647,7 @@ export const TopHeader: React.FC<HeaderProps> = ({
           <div className="text-right leading-tight">
             <div className="text-xs font-bold">{currentUser.full_name}</div>
             <div className="text-[10px] text-[#f4d98a] font-semibold">
-              {translateDepartment(currentUser.department)} · {currentUser.role || 'Nhân viên'}
+              {translateDepartment(currentUser.department)} · {formatRoleLabel(currentUser.role) || 'Nhân viên'}
             </div>
           </div>
           <button
@@ -879,7 +879,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                 <div className="min-w-0 leading-tight">
                   <div className="text-xs font-bold text-[#fff5d6] truncate">{currentUser.full_name}</div>
                   <div className="text-[10px] text-[#f4d98a] font-semibold truncate">
-                    {translateDepartment(currentUser.department)} · {currentUser.role || 'Nhân viên'}
+                    {translateDepartment(currentUser.department)} · {formatRoleLabel(currentUser.role) || 'Nhân viên'}
                   </div>
                 </div>
               </div>

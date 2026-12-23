@@ -145,7 +145,7 @@ export async function registerWithSupabaseEmail(params: {
   const cleanName = params.fullName.trim();
   // Strictly lock Admin role creation from client-side registration
   const safeDept: 'SALES' | 'XNK' = params.department === 'XNK' ? 'XNK' : 'SALES';
-  const safeRole: 'Sale' | 'XNK' = safeDept === 'XNK' ? 'XNK' : 'Sale';
+  const safeRole: 'Sale' | 'Docs' = safeDept === 'XNK' ? 'Docs' : 'Sale';
 
   const existing = await fetchSysUserByEmail(cleanEmail);
   if (existing) {
