@@ -1343,7 +1343,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {/* Tier 1: 35% Left 2x2 KPI Grid + 65% Right "Việc cần xử lý ngay" Panel */}
+          {/* Tier 1: 35% Left 2x2 KPI Grid + 65% Right "Việc cần xử lý ngay" Panel (hidden for SALES) */}
+          {role !== 'SALES' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             <div className="lg:col-span-4 grid grid-cols-2 gap-2.5">
               {xnkMetrics.cards.map((card) => (
@@ -1450,6 +1451,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
           </div>
+          )}
 
           {/* Tier 2: Synced Order Detail (65% left) + 4-Step Progress Ring & Interactive Checklist (35% right) */}
           <div className="dash-xnk-dark p-5">
