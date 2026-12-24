@@ -58,9 +58,39 @@ BEGIN
 END;
 $function$;
 
--- 3. Restrict public/anon execution of resolve_login_email
-REVOKE EXECUTE ON FUNCTION public.resolve_login_email(text) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.resolve_login_email(text) FROM anon;
+-- 3. Allow exact Active-only resolve_login_email for pre-login lookup by name/employee_id
+CREATE OR REPLACE FUNCTION public.resolve_login_email(p_identifier text)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_email text;
+  v_clean text := trim(coalesce(p_identifier, ''));
+BEGIN
+  IF v_clean = '' THEN
+    RETURN NULL;
+  END IF;
+
+  IF position('@' in v_clean) > 0 THEN
+    RETURN lower(v_clean);
+  END IF;
+
+  SELECT email INTO v_email
+  FROM public.sys_users
+  WHERE lower(coalesce(status, '')) = 'active'
+    AND (
+      lower(trim(employee_id)) = lower(v_clean)
+      OR lower(trim(full_name)) = lower(v_clean)
+    )
+  LIMIT 1;
+
+  RETURN lower(v_email);
+END;
+$function$;
+
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(text) TO anon;
 GRANT EXECUTE ON FUNCTION public.resolve_login_email(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.resolve_login_email(text) TO service_role;
 
