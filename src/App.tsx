@@ -486,7 +486,7 @@ export const App: React.FC = () => {
               }}
               onUpdateContractAndMeta={async (order, metaPatch) => {
                 await updateOrderMasterRecord(order, metaPatch);
-                pushToast('success', `Đã cập nhật Hợp đồng ${order.contract_no} & Cut-offs.`);
+                setOrderMetaMap(readOrderLogisticsMetaMap());
                 await syncData({ silent: true });
               }}
               onSendContractToSales={async (order) => {

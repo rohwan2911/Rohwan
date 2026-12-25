@@ -67,28 +67,50 @@ function writeLocalMetaMap<T>(key: string, map: Record<string, T>) {
   } catch {}
 }
 
-function upsertCloudMetadata(namespace: string, entityId: string, payload: unknown): void {
-  if (!isSupabaseConfigured || !namespace || !entityId) return;
-  void supabase
-    .from('app_metadata')
-    .upsert(
-      {
-        namespace,
-        entity_id: entityId,
-        payload,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'namespace,entity_id' }
-    )
+const pendingCloudUpserts = new Map<string, Promise<void>>();
+const failedCloudUpsertKeys = new Set<string>();
+
+function upsertCloudMetadata(namespace: string, entityId: string, payload: unknown): Promise<void> {
+  if (!isSupabaseConfigured || !namespace || !entityId) return Promise.resolve();
+  const key = `${namespace}:${entityId}`;
+  const req = Promise.resolve(
+    supabase
+      .from('app_metadata')
+      .upsert(
+        {
+          namespace,
+          entity_id: entityId,
+          payload,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'namespace,entity_id' }
+      )
+  )
     .then(({ error }) => {
       if (error) {
+        failedCloudUpsertKeys.add(key);
         console.warn(`[app_metadata] sync failed (${namespace}/${entityId}):`, error.message);
+      } else {
+        failedCloudUpsertKeys.delete(key);
+      }
+    })
+    .catch((err) => {
+      failedCloudUpsertKeys.add(key);
+      console.warn(`[app_metadata] sync exception (${namespace}/${entityId}):`, err);
+    })
+    .finally(() => {
+      if (pendingCloudUpserts.get(key) === req) {
+        pendingCloudUpserts.delete(key);
       }
     });
+  pendingCloudUpserts.set(key, req);
+  return req;
 }
 
 function deleteCloudMetadata(namespace: string, entityId: string): void {
   if (!isSupabaseConfigured || !namespace || !entityId) return;
+  const key = `${namespace}:${entityId}`;
+  failedCloudUpsertKeys.delete(key);
   void supabase
     .from('app_metadata')
     .delete()
@@ -106,12 +128,15 @@ export function saveBookingPartnerHandoff(orderId: string, payload: Record<strin
   try {
     localStorage.setItem(`green_agri_booking_partner_${orderId}`, JSON.stringify(payload));
   } catch {}
-  upsertCloudMetadata('booking_partner_handoff', orderId, payload);
+  void upsertCloudMetadata('booking_partner_handoff', orderId, payload);
 }
 
 async function hydrateAllCloudMetadata(): Promise<void> {
   if (!isSupabaseConfigured) return;
   try {
+    if (pendingCloudUpserts.size > 0) {
+      await Promise.allSettled(Array.from(pendingCloudUpserts.values()));
+    }
     const { data: rows, error } = await supabase.rpc('get_app_metadata_for_role');
     if (error || !Array.isArray(rows) || rows.length === 0) return;
 
@@ -132,6 +157,7 @@ async function hydrateAllCloudMetadata(): Promise<void> {
       if (!ns || !id || !p) continue;
 
       if (ns === 'order_logistics_meta') {
+        if (failedCloudUpsertKeys.has(`order_logistics_meta:${id}`)) continue;
         orderMap[id] = { ...(orderMap[id] || { order_id: id }), ...p, order_id: id };
         orderChanged = true;
       } else if (ns === 'proposal_extra_meta') {
@@ -1114,7 +1140,8 @@ export async function updateOrderMasterRecord(order: OrderMaster, metaPatch?: Pa
   const { error } = await supabase.from('order_master').update(cleanRow).eq('order_id', cleanRow.order_id);
   if (error) throw new Error(`Lỗi cập nhật hợp đồng: ${error.message}`);
   if (metaPatch) {
-    saveOrderLogisticsMeta(cleanRow.order_id, metaPatch);
+    const saved = saveOrderLogisticsMeta(cleanRow.order_id, metaPatch);
+    await upsertCloudMetadata('order_logistics_meta', cleanRow.order_id, saved);
   }
 }
 

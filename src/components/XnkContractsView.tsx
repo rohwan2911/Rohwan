@@ -782,33 +782,64 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                 if (isSignedContract) {
                   // Signed contract is immutable: keep original contract untouched and only record post-signing payment-gate status/notifications
                   const originalOrder = data.orders.find((o) => o.order_id === editOrder.order_id) || editOrder;
+                  const resolvedIsLc = isLcPaymentOrder(originalOrder, editMeta);
                   const paymentStatusPatch: Partial<OrderLogisticsMeta> = {
-                    payment_method_type: editMeta.payment_method_type,
+                    payment_method_type: editMeta.payment_method_type || (resolvedIsLc ? 'L/C' : 'T/T'),
                     deposit_amount_usd: editMeta.deposit_amount_usd,
                     deposit_lc_date: editMeta.deposit_lc_date,
-                    deposit_lc_ref: editMeta.deposit_lc_ref,
-                    deposit_lc_bank: editMeta.deposit_lc_bank,
+                    deposit_lc_ref: String(editMeta.deposit_lc_ref || '').trim(),
+                    deposit_lc_bank: String(editMeta.deposit_lc_bank || '').trim(),
                     deposit_lc_note: editMeta.deposit_lc_note,
-                    deposit_lc_doc_link: editMeta.deposit_lc_doc_link,
-                    deposit_lc_status: editMeta.deposit_lc_status,
-                    payment_gate_verified: editMeta.payment_gate_verified,
-                    lc_chk_expiry: editMeta.lc_chk_expiry,
-                    lc_chk_latest_ship: editMeta.lc_chk_latest_ship,
-                    lc_chk_46a_docs: editMeta.lc_chk_46a_docs,
-                    lc_chk_21day_pres: editMeta.lc_chk_21day_pres,
+                    deposit_lc_doc_link: String(editMeta.deposit_lc_doc_link || '').trim(),
+                    deposit_lc_status: editMeta.deposit_lc_status || (resolvedIsLc ? 'OPENED_LC' : 'RECEIVED_TT'),
+                    payment_gate_verified: Boolean(editMeta.payment_gate_verified),
+                    lc_chk_expiry: Boolean(editMeta.lc_chk_expiry),
+                    lc_chk_latest_ship: Boolean(editMeta.lc_chk_latest_ship),
+                    lc_chk_46a_docs: Boolean(editMeta.lc_chk_46a_docs),
+                    lc_chk_21day_pres: Boolean(editMeta.lc_chk_21day_pres),
                   };
                   await onUpdateContractAndMeta(originalOrder, paymentStatusPatch);
                   const mergedMeta: OrderLogisticsMeta = { ...editMeta, ...paymentStatusPatch };
                   if (isPaymentGateCleared(originalOrder, mergedMeta)) {
                     onToast('success', `Đã duyệt Cổng Thanh toán cho ${originalOrder.contract_no} — đã mở khóa Tạo Booking!`);
                   } else if (isLcPaymentOrder(originalOrder, mergedMeta)) {
-                    onToast('warning', 'Đã lưu nhưng CHƯA đạt Cổng L/C: cần nhập đủ Số L/C (MT700), Ngân hàng phát hành và tick đủ 4 mục kiểm tra (hoặc xác nhận đã duyệt).');
+                    const missing: string[] = [];
+                    if (!String(mergedMeta.deposit_lc_ref || '').trim()) missing.push('Số L/C (MT700)');
+                    if (!String(mergedMeta.deposit_lc_bank || '').trim()) missing.push('Ngân hàng phát hành');
+                    if (
+                      !(
+                        mergedMeta.lc_chk_expiry &&
+                        mergedMeta.lc_chk_latest_ship &&
+                        mergedMeta.lc_chk_46a_docs &&
+                        mergedMeta.lc_chk_21day_pres
+                      )
+                    ) {
+                      missing.push('đủ 4 mục kiểm tra L/C');
+                    }
+                    onToast(
+                      'warning',
+                      `Đã lưu nhưng CHƯA đạt Cổng L/C: thiếu ${missing.join(', ') || 'xác nhận duyệt L/C'}.`
+                    );
                   } else {
                     const minDep = Math.round(toNum(originalOrder.contract_value) * 0.3 * 100) / 100;
-                    onToast('warning', `Đã lưu nhưng CHƯA đạt Cổng T/T: cần cọc ≥ 30% (${fmtUSD(minDep)}), nhập mã MT103/SWIFT và tick "Đã xác nhận tiền vào TK USD".`);
+                    const missing: string[] = [];
+                    if (toNum(mergedMeta.deposit_amount_usd) < minDep) {
+                      missing.push(`cọc ≥ 30% (${fmtUSD(minDep)})`);
+                    }
+                    if (!String(mergedMeta.deposit_lc_ref || '').trim()) {
+                      missing.push('mã MT103/SWIFT');
+                    }
+                    if (!mergedMeta.payment_gate_verified) {
+                      missing.push('tick "Đã xác nhận tiền vào TK USD"');
+                    }
+                    onToast(
+                      'warning',
+                      `Đã lưu nhưng CHƯA đạt Cổng T/T: cần ${missing.join(', ')}.`
+                    );
                   }
                 } else {
                   await onUpdateContractAndMeta(editOrder, editMeta);
+                  onToast('success', `Đã cập nhật Hợp đồng ${editOrder.contract_no} & Cut-offs.`);
                 }
                 setEditOrder(null);
               } finally {
@@ -1166,7 +1197,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                           const raw = e.target.value;
                           setDepositAmountStr(raw);
                           const parsed = Math.round(parseLocaleNumber(raw) * 100) / 100;
-                          onChangeMeta({ ...meta, deposit_amount_usd: parsed, deposit_lc_status: 'RECEIVED_TT' });
+                          onChangeMeta({ ...meta, payment_method_type: 'T/T', deposit_amount_usd: parsed, deposit_lc_status: 'RECEIVED_TT' });
                         }}
                         onBlur={() => {
                           if (!depositAmountStr.trim()) return;
@@ -1181,7 +1212,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                       <input
                         value={meta.deposit_lc_ref || ''}
                         placeholder="VD: FT2611280091"
-                        onChange={(e) => onChangeMeta({ ...meta, deposit_lc_ref: e.target.value })}
+                        onChange={(e) => onChangeMeta({ ...meta, payment_method_type: 'T/T', deposit_lc_ref: e.target.value })}
                         className="agri-input font-mono"
                       />
                     </div>
@@ -1192,6 +1223,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                         onChange={(e) =>
                           onChangeMeta({
                             ...meta,
+                            payment_method_type: 'T/T',
                             payment_gate_verified: e.target.checked,
                             deposit_lc_status: e.target.checked ? 'RECEIVED_TT' : meta.deposit_lc_status,
                           })
@@ -1209,7 +1241,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                         <input
                           value={meta.deposit_lc_ref || ''}
                           placeholder="VD: LC-2026-88991"
-                          onChange={(e) => onChangeMeta({ ...meta, deposit_lc_ref: e.target.value, deposit_lc_status: 'OPENED_LC' })}
+                          onChange={(e) => onChangeMeta({ ...meta, payment_method_type: 'L/C', deposit_lc_ref: e.target.value, deposit_lc_status: 'OPENED_LC' })}
                           className="agri-input font-mono"
                         />
                       </div>
@@ -1218,7 +1250,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                         <input
                           value={meta.deposit_lc_bank || ''}
                           placeholder="VD: MUFG Bank / SMBC"
-                          onChange={(e) => onChangeMeta({ ...meta, deposit_lc_bank: e.target.value })}
+                          onChange={(e) => onChangeMeta({ ...meta, payment_method_type: 'L/C', deposit_lc_bank: e.target.value })}
                           className="agri-input"
                         />
                       </div>
@@ -1237,7 +1269,7 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                             type="checkbox"
                             checked={Boolean(meta[field])}
                             onChange={(e) => {
-                              const nextMeta: OrderLogisticsMeta = { ...meta, [field]: e.target.checked };
+                              const nextMeta: OrderLogisticsMeta = { ...meta, payment_method_type: 'L/C', [field]: e.target.checked };
                               const all4 = Boolean(
                                 nextMeta.lc_chk_expiry &&
                                   nextMeta.lc_chk_latest_ship &&
