@@ -240,6 +240,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
   const [depositBank, setDepositBank] = useState('');
   const [depositDate, setDepositDate] = useState('');
   const [depositNote, setDepositNote] = useState('');
+  const [depositDocLink, setDepositDocLink] = useState('');
 
   // Customer edit modal
   const [cusModalOpen, setCusModalOpen] = useState(false);
@@ -2173,6 +2174,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                   const cus = data.consignees.find((c) => c.consignee_id === ord.consignee_id);
                   const meta = orderMetaMap[ord.order_id];
                   const isLocked = Boolean(meta?.is_locked);
+                  const isPaymentVerified = Boolean(meta?.payment_gate_verified);
                   const hasDepositOrLc =
                     meta?.deposit_lc_status === 'RECEIVED_TT' || meta?.deposit_lc_status === 'OPENED_LC';
                   return (
@@ -2201,11 +2203,17 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                           <span className={`keep-badge-color inline-block px-2 py-0.5 rounded text-[11px] font-bold ${isLocked ? 'bg-[#0f4a33] text-[#fff5d6]' : 'bg-[#f4d98a] text-[#07281c]'}`}>
                             {isLocked ? `Đã ký (${meta?.signed_date || 'OK'})` : 'Chờ Sales đưa ký'}
                           </span>
-                          {hasDepositOrLc ? (
+                          {isPaymentVerified ? (
                             <span className="keep-badge-color inline-block px-2 py-0.5 rounded bg-[#16977f] text-white text-[10px] font-bold">
+                              {meta?.payment_method_type === 'L/C' || meta?.deposit_lc_status === 'OPENED_LC'
+                                ? `XNK đã duyệt L/C${meta?.deposit_lc_ref ? ` · ${meta.deposit_lc_ref}` : ''}`
+                                : `XNK đã xác nhận T/T${meta?.deposit_amount_usd ? ` · ${fmtUSD(meta.deposit_amount_usd)}` : ''}`}
+                            </span>
+                          ) : hasDepositOrLc ? (
+                            <span className="keep-badge-color inline-block px-2 py-0.5 rounded bg-[#b45309] text-white text-[10px] font-bold">
                               {meta?.deposit_lc_status === 'OPENED_LC'
-                                ? `Đã mở L/C${meta.deposit_lc_ref ? ` · ${meta.deposit_lc_ref}` : ''}`
-                                : `Đã cọc T/T${meta?.deposit_amount_usd ? ` · ${fmtUSD(meta.deposit_amount_usd)}` : ''}`}
+                                ? `Chờ XNK duyệt L/C${meta.deposit_lc_ref ? ` · ${meta.deposit_lc_ref}` : ''}`
+                                : `Chờ XNK xác nhận T/T${meta?.deposit_amount_usd ? ` · ${fmtUSD(meta.deposit_amount_usd)}` : ''}`}
                             </span>
                           ) : isLocked ? (
                             <span className="text-[10px] opacity-80 italic">Chờ ghi nhận Cọc T/T / L/C</span>
@@ -2281,24 +2289,31 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                                   );
                                   setDepositAmountStr(
                                     meta?.deposit_amount_usd
-                                      ? formatEditableNumber(meta.deposit_amount_usd)
+                                      ? formatEditableNumber(meta.deposit_amount_usd, 2)
                                       : ord.contract_value
-                                      ? formatEditableNumber(Math.round(ord.contract_value * 0.3 * 100) / 100)
+                                      ? formatEditableNumber(Math.round(ord.contract_value * 0.3 * 100) / 100, 2)
                                       : ''
                                   );
                                   setDepositRef(meta?.deposit_lc_ref || '');
                                   setDepositBank(meta?.deposit_lc_bank || '');
                                   setDepositDate(meta?.deposit_lc_date || todayIsoDate());
                                   setDepositNote(meta?.deposit_lc_note || '');
+                                  setDepositDocLink(meta?.deposit_lc_doc_link || '');
                                 }}
                                 className={`keep-btn-style px-2.5 py-1 rounded text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                                  hasDepositOrLc
+                                  isPaymentVerified
                                     ? 'bg-[#16977f] text-white'
+                                    : hasDepositOrLc
+                                    ? 'bg-[#b45309] text-white'
                                     : 'bg-[#f4d98a] text-[#07281c]'
                                 }`}
                               >
                                 <Wallet className="w-3.5 h-3.5" />
-                                {hasDepositOrLc ? 'Sửa Cọc / L/C' : 'Ghi nhận Cọc T/T / L/C'}
+                                {isPaymentVerified
+                                  ? 'Xem Cọc / L/C'
+                                  : hasDepositOrLc
+                                  ? 'Sửa bàn giao Cọc / L/C'
+                                  : 'Ghi nhận Cọc T/T / L/C'}
                               </button>
                             )}
                           </div>
@@ -2327,6 +2342,13 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
         {depositOrderId && (() => {
           const depOrd = data.orders.find((o) => o.order_id === depositOrderId);
           if (!depOrd) return null;
+          const depMeta = orderMetaMap[depositOrderId];
+          const isVerifiedByXnk = Boolean(depMeta?.payment_gate_verified);
+          const isHandedOver =
+            depMeta?.deposit_lc_status === 'RECEIVED_TT' || depMeta?.deposit_lc_status === 'OPENED_LC';
+          const targetDeposit = Math.round((depOrd.contract_value || 0) * 0.3 * 100) / 100;
+          const cleanDocUrl = depositDocLink.trim();
+          const hasValidExternalUrl = /^https?:\/\//i.test(cleanDocUrl);
           return (
             <div className="fixed inset-0 z-50 bg-[#07281c]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
               <div className="bg-[#547d59] border-2 border-[#186635] rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-[100vw] sm:max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain text-[#f4f8f5] mobile-safe-bottom">
@@ -2337,7 +2359,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                       Ghi nhận Cọc T/T / Mở L/C · {depOrd.contract_no}
                     </h4>
                     <p className="text-[11px] text-[#9bccb8] mt-0.5">
-                      Bàn giao thông tin thanh toán ban đầu cho Phòng XNK triển khai đóng hàng &amp; xuất tàu
+                      Bàn giao thông tin thanh toán của khách cho Phòng XNK xác nhận tiền về &amp; mở khóa Booking
                     </p>
                   </div>
                   <button
@@ -2350,11 +2372,38 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                 </div>
 
                 <div className="p-5 space-y-3 text-xs">
+                  {isVerifiedByXnk ? (
+                    <div className="rounded-lg bg-[#d7eee4] border border-[#16977f] text-[#07281c] px-3 py-2 flex items-start gap-2 text-[11px]">
+                      <CheckCircle2 className="w-4 h-4 text-[#16977f] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-extrabold text-[#0f4a33]">
+                          XNK đã xác nhận {depMeta?.payment_method_type === 'L/C' ? 'duyệt L/C MT700' : 'tiền vào TK USD'}
+                        </div>
+                        <div className="mt-0.5 opacity-90">
+                          Đã mở khóa Booking. Sales chỉ xem trạng thái đồng bộ — không cần phê duyệt lại.
+                        </div>
+                      </div>
+                    </div>
+                  ) : isHandedOver ? (
+                    <div className="rounded-lg bg-[#fff5d6] border border-[#b45309] text-[#07281c] px-3 py-2 text-[11px]">
+                      <span className="font-extrabold text-[#b45309]">Đã bàn giao XNK — Chờ XNK xác nhận tiền vào TK USD / duyệt L/C.</span>
+                      <span className="block mt-0.5 opacity-90">
+                        Chưa mở khóa Booking cho đến khi Phòng XNK kiểm tra &amp; xác nhận.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-[#0f4a33]/60 border border-[#186635] text-[#d2ebe0] px-3 py-2 text-[11px]">
+                      Giá trị HĐ: <strong className="font-mono text-[#fff5d6]">{fmtUSD(depOrd.contract_value)}</strong>
+                      {' · '}Mức cọc 30%: <strong className="font-mono text-[#f4d98a]">{fmtUSD(targetDeposit)}</strong>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      disabled={isVerifiedByXnk}
                       onClick={() => setDepositMethod('T/T')}
-                      className={`py-2 rounded-lg font-extrabold border cursor-pointer ${
+                      className={`py-2 rounded-lg font-extrabold border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                         depositMethod === 'T/T'
                           ? 'bg-[#f4d98a] text-[#07281c] border-[#f4d98a]'
                           : 'bg-[#07281c] text-[#d2ebe0] border-[#186635]'
@@ -2364,8 +2413,9 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                     </button>
                     <button
                       type="button"
+                      disabled={isVerifiedByXnk}
                       onClick={() => setDepositMethod('L/C')}
-                      className={`py-2 rounded-lg font-extrabold border cursor-pointer ${
+                      className={`py-2 rounded-lg font-extrabold border cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                         depositMethod === 'L/C'
                           ? 'bg-[#f4d98a] text-[#07281c] border-[#f4d98a]'
                           : 'bg-[#07281c] text-[#d2ebe0] border-[#186635]'
@@ -2378,26 +2428,32 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="block font-bold text-[#fff5d6] mb-1">
-                        {depositMethod === 'L/C' ? 'Giá trị L/C (USD)' : 'Số tiền cọc T/T (USD)'}
+                        {depositMethod === 'L/C' ? 'Giá trị L/C (USD)' : 'Số tiền cọc (USD)'}
                       </label>
                       <input
                         type="text"
                         inputMode="decimal"
+                        disabled={isVerifiedByXnk}
                         value={depositAmountStr}
                         onChange={(e) => setDepositAmountStr(e.target.value)}
-                        placeholder="VD: 6,500.00"
-                        className="agri-input font-mono font-bold"
+                        onBlur={() => {
+                          if (!depositAmountStr.trim()) return;
+                          setDepositAmountStr(formatEditableNumber(parseLocaleNumber(depositAmountStr), 2));
+                        }}
+                        placeholder={`VD: ${formatEditableNumber(targetDeposit || 6500, 2)}`}
+                        className="agri-input font-mono font-bold disabled:opacity-70"
                       />
                     </div>
                     <div>
                       <label className="block font-bold text-[#fff5d6] mb-1">
-                        {depositMethod === 'L/C' ? 'Ngày mở L/C' : 'Ngày nhận cọc'}
+                        {depositMethod === 'L/C' ? 'Ngày mở L/C' : 'Ngày nhận'}
                       </label>
                       <input
                         type="date"
+                        disabled={isVerifiedByXnk}
                         value={depositDate}
                         onChange={(e) => setDepositDate(e.target.value)}
-                        className="agri-input font-mono"
+                        className="agri-input font-mono disabled:opacity-70"
                       />
                     </div>
                   </div>
@@ -2405,36 +2461,66 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="block font-bold text-[#fff5d6] mb-1">
-                        {depositMethod === 'L/C' ? 'Số L/C (L/C No.)' : 'Số tham chiếu (MT103 / Ref)'}
+                        {depositMethod === 'L/C' ? 'Số L/C (L/C No.)' : 'Số tham chiếu MT103/Ref'}
                       </label>
                       <input
                         type="text"
+                        disabled={isVerifiedByXnk}
                         value={depositRef}
                         onChange={(e) => setDepositRef(e.target.value)}
                         placeholder={depositMethod === 'L/C' ? 'VD: LC-2026-88991' : 'VD: FT2611280091'}
-                        className="agri-input font-mono"
+                        className="agri-input font-mono disabled:opacity-70"
                       />
                     </div>
                     <div>
-                      <label className="block font-bold text-[#fff5d6] mb-1">Ngân hàng phát hành / chuyển</label>
+                      <label className="block font-bold text-[#fff5d6] mb-1">Ngân hàng phát hành/chuyển</label>
                       <input
                         type="text"
+                        disabled={isVerifiedByXnk}
                         value={depositBank}
                         onChange={(e) => setDepositBank(e.target.value)}
                         placeholder="VD: MUFG Bank / Vietcombank"
-                        className="agri-input"
+                        className="agri-input disabled:opacity-70"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block font-bold text-[#fff5d6] mb-1">Ghi chú bàn giao Phòng XNK</label>
+                    <label className="block font-bold text-[#fff5d6] mb-1">
+                      Link chứng từ ngoài (tùy chọn — không upload file)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        disabled={isVerifiedByXnk}
+                        value={depositDocLink}
+                        onChange={(e) => setDepositDocLink(e.target.value)}
+                        placeholder="https://drive.google.com/... (MT103 / Swift copy)"
+                        className="agri-input font-mono disabled:opacity-70"
+                      />
+                      {hasValidExternalUrl && (
+                        <a
+                          href={cleanDocUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 px-2.5 py-2 rounded-lg bg-[#0f4a33] text-[#f4d98a] border border-[#186635] inline-flex items-center gap-1 font-bold hover:bg-[#07281c]"
+                          title="Mở link chứng từ"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-[#fff5d6] mb-1">Ghi chú bàn giao</label>
                     <textarea
                       rows={2}
+                      disabled={isVerifiedByXnk}
                       value={depositNote}
                       onChange={(e) => setDepositNote(e.target.value)}
-                      placeholder="VD: Đã nhận đủ 30% T/T vào TK USD Vietcombank Đà Nẵng, đề nghị XNK đặt booking tàu..."
-                      className="agri-input"
+                      placeholder="VD: Khách gửi điện MT103 chuyển 30% T/T vào TK USD, đề nghị XNK kiểm tra & xác nhận..."
+                      className="agri-input disabled:opacity-70"
                     />
                   </div>
 
@@ -2444,32 +2530,37 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
                       onClick={() => setDepositOrderId(null)}
                       className="px-3.5 py-2 rounded-lg bg-[#07281c] text-[#fff5d6] font-bold cursor-pointer"
                     >
-                      Hủy
+                      {isVerifiedByXnk ? 'Đóng' : 'Hủy'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPatchOrderMeta(depositOrderId, {
-                          payment_method_type: depositMethod,
-                          deposit_lc_status: depositMethod === 'L/C' ? 'OPENED_LC' : 'RECEIVED_TT',
-                          deposit_amount_usd: parseLocaleNumber(depositAmountStr),
-                          deposit_lc_ref: depositRef.trim(),
-                          deposit_lc_bank: depositBank.trim(),
-                          deposit_lc_date: depositDate || todayIsoDate(),
-                          deposit_lc_note: depositNote.trim(),
-                        });
-                        onToast(
-                          'success',
-                          depositMethod === 'L/C'
-                            ? `Đã ghi nhận mở L/C (${depositRef.trim() || depOrd.contract_no}) bàn giao XNK.`
-                            : `Đã ghi nhận cọc T/T ${fmtUSD(parseLocaleNumber(depositAmountStr))} bàn giao XNK.`
-                        );
-                        setDepositOrderId(null);
-                      }}
-                      className="agri-btn-gold"
-                    >
-                      Lưu &amp; Bàn giao XNK
-                    </button>
+                    {!isVerifiedByXnk && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const parsedAmount = Math.round(parseLocaleNumber(depositAmountStr) * 100) / 100;
+                          onPatchOrderMeta(depositOrderId, {
+                            payment_method_type: depositMethod,
+                            deposit_lc_status: depositMethod === 'L/C' ? 'OPENED_LC' : 'RECEIVED_TT',
+                            deposit_amount_usd: parsedAmount,
+                            deposit_lc_ref: depositRef.trim(),
+                            deposit_lc_bank: depositBank.trim(),
+                            deposit_lc_date: depositDate || todayIsoDate(),
+                            deposit_lc_note: depositNote.trim(),
+                            deposit_lc_doc_link: cleanDocUrl,
+                            payment_gate_verified: false,
+                          });
+                          onToast(
+                            'success',
+                            depositMethod === 'L/C'
+                              ? `Đã lưu bàn giao L/C (${depositRef.trim() || depOrd.contract_no}) — chờ XNK xác nhận.`
+                              : `Đã lưu bàn giao cọc T/T ${fmtUSD(parsedAmount)} — chờ XNK xác nhận.`
+                          );
+                          setDepositOrderId(null);
+                        }}
+                        className="agri-btn-gold"
+                      >
+                        Lưu &amp; Bàn giao XNK
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

@@ -8,11 +8,13 @@ import {
   fmtUSD,
   formatCutoffCountdown,
   formatDateDDMMYYYY,
+  formatEditableNumber,
   getEffectiveFulfillmentStatus,
   getNextContractMilestone,
   getOrderStage6Number,
   INCOTERMS_2020_MATRIX,
   isConfirmedStatus,
+  parseLocaleNumber,
   suggestCoFormCode,
   toNum,
 } from '../utils/calculations';
@@ -783,8 +785,11 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                   const paymentStatusPatch: Partial<OrderLogisticsMeta> = {
                     payment_method_type: editMeta.payment_method_type,
                     deposit_amount_usd: editMeta.deposit_amount_usd,
+                    deposit_lc_date: editMeta.deposit_lc_date,
                     deposit_lc_ref: editMeta.deposit_lc_ref,
                     deposit_lc_bank: editMeta.deposit_lc_bank,
+                    deposit_lc_note: editMeta.deposit_lc_note,
+                    deposit_lc_doc_link: editMeta.deposit_lc_doc_link,
                     deposit_lc_status: editMeta.deposit_lc_status,
                     payment_gate_verified: editMeta.payment_gate_verified,
                     lc_chk_expiry: editMeta.lc_chk_expiry,
@@ -844,6 +849,14 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
     () => data.consignees.find((c) => c.consignee_id === order.consignee_id),
     [data.consignees, order.consignee_id]
   );
+
+  const [depositAmountStr, setDepositAmountStr] = useState<string>(() =>
+    meta.deposit_amount_usd ? formatEditableNumber(meta.deposit_amount_usd, 2) : ''
+  );
+
+  useEffect(() => {
+    setDepositAmountStr(meta.deposit_amount_usd ? formatEditableNumber(meta.deposit_amount_usd, 2) : '');
+  }, [order.order_id]);
 
   const incotermOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; subLabel?: string }>();
@@ -987,7 +1000,22 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             </div>
             <div>
               <label className="block font-bold mb-1">Giá trị HĐ (USD)</label>
-              <input type="number" step="0.01" disabled={isLocked} value={order.contract_value} onChange={(e) => onChangeOrder({ ...order, contract_value: toNum(e.target.value) })} className="agri-input font-mono font-bold disabled:opacity-60" />
+              {isLocked ? (
+                <input
+                  type="text"
+                  disabled
+                  value={formatEditableNumber(order.contract_value, 2)}
+                  className="agri-input font-mono font-bold disabled:opacity-75"
+                />
+              ) : (
+                <input
+                  type="number"
+                  step="0.01"
+                  value={order.contract_value}
+                  onChange={(e) => onChangeOrder({ ...order, contract_value: toNum(e.target.value) })}
+                  className="agri-input font-mono font-bold"
+                />
+              )}
             </div>
             <div>
               <label className="block font-bold mb-1">C/O Form</label>
@@ -1050,12 +1078,23 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
             const isLc = isLcPaymentOrder(order, meta);
             const targetDeposit = Math.round(toNum(order.contract_value) * 0.3 * 100) / 100;
             const gateOk = isPaymentGateCleared(order, meta);
+            const hasHandoverInfo = Boolean(
+              meta.deposit_lc_status === 'RECEIVED_TT' ||
+                meta.deposit_lc_status === 'OPENED_LC' ||
+                meta.deposit_amount_usd ||
+                meta.deposit_lc_ref ||
+                meta.deposit_lc_bank ||
+                meta.deposit_lc_note ||
+                meta.deposit_lc_doc_link
+            );
+            const cleanDocUrl = String(meta.deposit_lc_doc_link || '').trim();
+            const hasValidExternalUrl = /^https?:\/\//i.test(cleanDocUrl);
             return (
               <div className={`agri-card-inner p-3.5 space-y-2.5 border-2 ${gateOk ? 'border-[#16977f]' : 'border-[#b45309]'}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-extrabold text-[#07281c] uppercase text-[11px] flex items-center gap-1.5">
                     <ShieldCheck className={`w-4 h-4 ${gateOk ? 'text-[#16977f]' : 'text-[#b45309]'}`} />
-                    Trạng thái Thanh toán / Cọc &amp; L/C (Cập nhật thông báo — không sửa HĐ)
+                    Trạng thái Thanh toán / Cọc &amp; L/C (Cổng xác nhận cuối — mở khóa Booking)
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1075,16 +1114,65 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                   </div>
                 </div>
 
+                {hasHandoverInfo && (
+                  <div className="rounded-lg bg-white/75 border border-[#186635]/30 px-3 py-2 text-[11px] text-[#07281c] space-y-1">
+                    <div className="font-extrabold text-[#0f4a33] flex flex-wrap items-center justify-between gap-1">
+                      <span>Thông tin Sales đã bàn giao</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          gateOk ? 'bg-[#16977f] text-white' : 'bg-[#b45309] text-white'
+                        }`}
+                      >
+                        {gateOk ? 'Đã xác nhận' : 'Chờ XNK xác nhận'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-0.5 font-mono text-[10.5px]">
+                      <div>Hình thức: <strong>{isLc ? 'L/C' : 'T/T'}</strong></div>
+                      <div>Số tiền: <strong>{meta.deposit_amount_usd ? fmtUSD(meta.deposit_amount_usd) : '—'}</strong></div>
+                      <div>Ngày: <strong>{meta.deposit_lc_date || '—'}</strong></div>
+                      <div className="sm:col-span-2">MT103/Ref: <strong>{meta.deposit_lc_ref || '—'}</strong></div>
+                      <div>NH: <strong className="font-sans">{meta.deposit_lc_bank || '—'}</strong></div>
+                    </div>
+                    {meta.deposit_lc_note && (
+                      <div className="text-[10.5px] border-t border-[#186635]/15 pt-1">
+                        <span className="font-bold">Ghi chú bàn giao:</span> {meta.deposit_lc_note}
+                      </div>
+                    )}
+                    {hasValidExternalUrl && (
+                      <div className="pt-0.5">
+                        <a
+                          href={cleanDocUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0f4a33] text-[#f4d98a] font-bold text-[10.5px] hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" /> Xem chứng từ đính kèm (link ngoài)
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {!isLc ? (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
                     <div>
                       <label className="block font-bold mb-1">Cọc T/T thực nhận (30% ≈ {fmtUSD(targetDeposit)})</label>
                       <input
-                        type="number"
-                        step="0.01"
-                        value={meta.deposit_amount_usd ?? ''}
-                        placeholder={String(targetDeposit)}
-                        onChange={(e) => onChangeMeta({ ...meta, deposit_amount_usd: toNum(e.target.value), deposit_lc_status: 'RECEIVED_TT' })}
+                        type="text"
+                        inputMode="decimal"
+                        value={depositAmountStr}
+                        placeholder={formatEditableNumber(targetDeposit, 2)}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setDepositAmountStr(raw);
+                          const parsed = Math.round(parseLocaleNumber(raw) * 100) / 100;
+                          onChangeMeta({ ...meta, deposit_amount_usd: parsed, deposit_lc_status: 'RECEIVED_TT' });
+                        }}
+                        onBlur={() => {
+                          if (!depositAmountStr.trim()) return;
+                          const parsed = Math.round(parseLocaleNumber(depositAmountStr) * 100) / 100;
+                          setDepositAmountStr(formatEditableNumber(parsed, 2));
+                        }}
                         className="agri-input font-mono font-bold"
                       />
                     </div>

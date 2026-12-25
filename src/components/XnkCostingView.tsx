@@ -1501,7 +1501,23 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   <span className="px-2 py-0.5 rounded bg-[#f4d98a] text-[#07281c] font-bold">
                     C/O gợi ý: {suggestCoFormCode('', selectedCus?.country)}
                   </span>
-                  <span className="font-mono font-bold">Yêu cầu: {selectedInq.desired_incoterm} · {selectedInq.proposed_payment_term}</span>
+                  {(() => {
+                    const cleanReqPart = (v: unknown): string => {
+                      const s = String(v ?? '').trim();
+                      if (!s || s === '.' || s === '·' || s === '-' || s === '—') return '';
+                      return s;
+                    };
+                    const reqParts = [
+                      cleanReqPart(selectedInq.desired_incoterm),
+                      cleanReqPart(selectedInq.proposed_payment_term),
+                    ].filter(Boolean);
+                    if (reqParts.length === 0) return null;
+                    return (
+                      <span className="font-mono font-bold">
+                        Yêu cầu: {reqParts.join(' · ')}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="text-right font-mono">
