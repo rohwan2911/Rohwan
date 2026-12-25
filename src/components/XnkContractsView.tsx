@@ -30,21 +30,8 @@ function isLcPaymentOrder(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean 
   return /L\/C|\bLC[\s-]|LETTER OF CREDIT/.test(term);
 }
 
-function isPaymentGateCleared(ord: OrderMaster, meta?: OrderLogisticsMeta): boolean {
-  if (!meta) return false;
-  if (isLcPaymentOrder(ord, meta)) {
-    const hasLcEvidence = Boolean(String(meta.deposit_lc_ref || '').trim() && String(meta.deposit_lc_bank || '').trim());
-    const checklistOk = Boolean(
-      meta.lc_chk_expiry && meta.lc_chk_latest_ship && meta.lc_chk_46a_docs && meta.lc_chk_21day_pres
-    );
-    return hasLcEvidence && checklistOk && Boolean(meta.payment_gate_verified);
-  }
-  const contractVal = toNum(ord.contract_value);
-  if (contractVal <= 0) return false;
-  const minDeposit = Math.round(contractVal * 0.3 * 100) / 100;
-  const hasDepositAmount = toNum(meta.deposit_amount_usd) >= minDeposit;
-  const hasTtRef = Boolean(String(meta.deposit_lc_ref || '').trim());
-  return Boolean(meta.payment_gate_verified && hasDepositAmount && hasTtRef);
+function isPaymentGateCleared(_ord: OrderMaster, meta?: OrderLogisticsMeta): boolean {
+  return Boolean(meta?.payment_gate_verified);
 }
 
 interface XnkContractsViewProps {
@@ -803,38 +790,14 @@ export const XnkContractsView: React.FC<XnkContractsViewProps> = ({
                   if (isPaymentGateCleared(originalOrder, mergedMeta)) {
                     onToast('success', `Đã duyệt Cổng Thanh toán cho ${originalOrder.contract_no} — đã mở khóa Tạo Booking!`);
                   } else if (isLcPaymentOrder(originalOrder, mergedMeta)) {
-                    const missing: string[] = [];
-                    if (!String(mergedMeta.deposit_lc_ref || '').trim()) missing.push('Số L/C (MT700)');
-                    if (!String(mergedMeta.deposit_lc_bank || '').trim()) missing.push('Ngân hàng phát hành');
-                    if (
-                      !(
-                        mergedMeta.lc_chk_expiry &&
-                        mergedMeta.lc_chk_latest_ship &&
-                        mergedMeta.lc_chk_46a_docs &&
-                        mergedMeta.lc_chk_21day_pres
-                      )
-                    ) {
-                      missing.push('đủ 4 mục kiểm tra L/C');
-                    }
                     onToast(
                       'warning',
-                      `Đã lưu nhưng CHƯA đạt Cổng L/C: thiếu ${missing.join(', ') || 'xác nhận duyệt L/C'}.`
+                      'Đã lưu thông tin L/C — hãy tick "Đã xác nhận duyệt L/C MT700" nếu muốn mở khóa Tạo Booking.'
                     );
                   } else {
-                    const minDep = Math.round(toNum(originalOrder.contract_value) * 0.3 * 100) / 100;
-                    const missing: string[] = [];
-                    if (toNum(mergedMeta.deposit_amount_usd) < minDep) {
-                      missing.push(`cọc ≥ 30% (${fmtUSD(minDep)})`);
-                    }
-                    if (!String(mergedMeta.deposit_lc_ref || '').trim()) {
-                      missing.push('mã MT103/SWIFT');
-                    }
-                    if (!mergedMeta.payment_gate_verified) {
-                      missing.push('tick "Đã xác nhận tiền vào TK USD"');
-                    }
                     onToast(
                       'warning',
-                      `Đã lưu nhưng CHƯA đạt Cổng T/T: cần ${missing.join(', ')}.`
+                      'Đã lưu thông tin T/T — hãy tick "Đã xác nhận tiền vào TK USD" nếu muốn mở khóa Tạo Booking.'
                     );
                   }
                 } else {
@@ -1286,6 +1249,22 @@ const ContractBookingModal: React.FC<ContractBookingModalProps> = ({
                         </label>
                       ))}
                     </div>
+                    <label className="inline-flex items-center gap-2 p-2 rounded-lg bg-white/85 border border-[#186635]/40 font-bold text-[#07281c] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(meta.payment_gate_verified)}
+                        onChange={(e) =>
+                          onChangeMeta({
+                            ...meta,
+                            payment_method_type: 'L/C',
+                            payment_gate_verified: e.target.checked,
+                            deposit_lc_status: e.target.checked ? 'OPENED_LC' : meta.deposit_lc_status,
+                          })
+                        }
+                        className="accent-[#0f4a33] w-4 h-4"
+                      />
+                      <span>Đã xác nhận duyệt L/C MT700</span>
+                    </label>
                   </div>
                 )}
               </div>
