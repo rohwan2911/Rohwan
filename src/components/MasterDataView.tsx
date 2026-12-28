@@ -105,6 +105,12 @@ interface MasterDataViewProps {
 interface ProductDraft {
   product_group: string;
   sku_code: string;
+  base_sku: string;
+  pack_code: string;
+  pack_name_vie: string;
+  pack_name_eng: string;
+  ref_price_usd_kg: string;
+  is_default_variant: boolean;
   product_name_vie: string;
   product_name_eng: string;
   unit_price: string;
@@ -113,6 +119,8 @@ interface ProductDraft {
   storage_temperature: string;
   image_url: string;
 }
+
+const PACK_CODE_OPTIONS = ['JAR250', 'JAR500', 'ZIP250', 'ZIP500', 'VAC1K', 'IQF1K', 'IQF5K', 'BULK'] as const;
 
 interface ScheduleDraft {
   schedule_id: string;
@@ -167,6 +175,12 @@ const RATE_CATEGORY_OPTIONS = ['CUSTOMS_FEE', 'INSURANCE', 'PACKING', 'CONTAINER
 const createBlankProductDraft = (lockedGroup: string): ProductDraft => ({
   product_group: lockedGroup,
   sku_code: '',
+  base_sku: '',
+  pack_code: '',
+  pack_name_vie: '',
+  pack_name_eng: '',
+  ref_price_usd_kg: '',
+  is_default_variant: true,
   product_name_vie: '',
   product_name_eng: '',
   unit_price: '',
@@ -179,6 +193,12 @@ const createBlankProductDraft = (lockedGroup: string): ProductDraft => ({
 const productToDraft = (p: ProductCatalog): ProductDraft => ({
   product_group: p.product_group || '',
   sku_code: p.sku_code || '',
+  base_sku: p.base_sku || parseSkuVariant(p.sku_code, p.base_sku).baseSku || p.sku_code || '',
+  pack_code: p.pack_code || '',
+  pack_name_vie: p.pack_name_vie || '',
+  pack_name_eng: p.pack_name_eng || '',
+  ref_price_usd_kg: p.ref_price_usd_kg != null ? formatEditableNumber(p.ref_price_usd_kg) : '',
+  is_default_variant: p.is_default_variant ?? true,
   product_name_vie: p.product_name_vie || '',
   product_name_eng: p.product_name_eng || '',
   unit_price: formatEditableNumber(p.unit_price),
@@ -623,9 +643,18 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       try {
         const isBulk = !prodModal.isEdit;
         for (const r of activeRows) {
+          const cleanSku = r.sku_code.trim().toUpperCase();
+          const cleanBase = (r.base_sku || parseSkuVariant(cleanSku).baseSku || cleanSku).trim().toUpperCase();
+          const cleanPack = r.pack_code.trim().toUpperCase();
           const payload: ProductCatalog = {
             product_group: (prodModal.lockedGroup || r.product_group).trim(),
-            sku_code: r.sku_code.trim(),
+            sku_code: cleanSku,
+            base_sku: cleanBase,
+            pack_code: cleanPack || null,
+            pack_name_vie: r.pack_name_vie.trim() || null,
+            pack_name_eng: r.pack_name_eng.trim() || null,
+            ref_price_usd_kg: r.ref_price_usd_kg.trim() ? parseLocaleNumber(r.ref_price_usd_kg) : null,
+            is_default_variant: Boolean(r.is_default_variant),
             product_name_vie: r.product_name_vie.trim(),
             product_name_eng: r.product_name_eng.trim(),
             unit_price: parseLocaleNumber(r.unit_price),
@@ -961,7 +990,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                         <input
                           disabled={prodModal.isEdit}
                           value={row.sku_code}
-                          placeholder="VD: SKU-001"
+                          placeholder="VD: CAS-SLT-JAR250"
                           onChange={(e) =>
                             setProdModal((prev) => ({
                               ...prev,
@@ -970,6 +999,155 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                           }
                           className="agri-input font-mono"
                         />
+                      </div>
+                      <div className="sm:col-span-2 rounded-lg bg-[#0f4a33]/35 border border-[#f4d98a]/35 p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-[#f4d98a] uppercase">
+                            Biến thể Đóng gói Sơ cấp
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={row.is_default_variant}
+                                onChange={(e) =>
+                                  setProdModal((prev) => ({
+                                    ...prev,
+                                    rows: prev.rows.map((r, i) =>
+                                      i === idx ? { ...r, is_default_variant: e.target.checked } : r
+                                    ),
+                                  }))
+                                }
+                                className="accent-[#f4d98a]"
+                              />
+                              Mặc định
+                            </label>
+                            {!prodModal.isEdit && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProdModal((prev) => ({
+                                    ...prev,
+                                    rows: [
+                                      ...prev.rows,
+                                      {
+                                        ...row,
+                                        sku_code: '',
+                                        pack_code: '',
+                                        pack_name_vie: '',
+                                        pack_name_eng: '',
+                                        is_default_variant: false,
+                                      },
+                                    ],
+                                  }))
+                                }
+                                className="px-2 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[10.5px] font-extrabold cursor-pointer"
+                              >
+                                + Thêm biến thể
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[10.5px] font-bold mb-0.5">Mã SKU gốc (base_sku)</label>
+                            <input
+                              value={row.base_sku}
+                              placeholder="VD: CAS-SLT"
+                              onChange={(e) => {
+                                const nextBase = e.target.value.toUpperCase();
+                                setProdModal((prev) => ({
+                                  ...prev,
+                                  rows: prev.rows.map((r, i) => {
+                                    if (i !== idx) return r;
+                                    const nextSku =
+                                      !prev.isEdit && r.pack_code
+                                        ? `${nextBase}-${r.pack_code}`
+                                        : r.sku_code;
+                                    return { ...r, base_sku: nextBase, sku_code: nextSku };
+                                  }),
+                                }));
+                              }}
+                              className="agri-input font-mono text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10.5px] font-bold mb-0.5">Mã bao bì (pack_code)</label>
+                            <SearchableCombo
+                              value={row.pack_code}
+                              onChange={(v) => {
+                                const nextPack = v.toUpperCase();
+                                setProdModal((prev) => ({
+                                  ...prev,
+                                  rows: prev.rows.map((r, i) => {
+                                    if (i !== idx) return r;
+                                    const base = (r.base_sku || parseSkuVariant(r.sku_code).baseSku || '').trim().toUpperCase();
+                                    const nextSku = !prev.isEdit && base && nextPack ? `${base}-${nextPack}` : r.sku_code;
+                                    return { ...r, pack_code: nextPack, sku_code: nextSku };
+                                  }),
+                                }));
+                              }}
+                              options={PACK_CODE_OPTIONS.map((c) => ({ value: c, label: c }))}
+                              allowCustom
+                              placeholder="JAR250, ZIP500, BULK..."
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10.5px] font-bold mb-0.5">Giá tham chiếu (USD/KG)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={row.ref_price_usd_kg}
+                              placeholder="Đã duyệt cho Sales"
+                              onChange={(e) =>
+                                setProdModal((prev) => ({
+                                  ...prev,
+                                  rows: prev.rows.map((r, i) =>
+                                    i === idx ? { ...r, ref_price_usd_kg: e.target.value } : r
+                                  ),
+                                }))
+                              }
+                              className="agri-input font-mono text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10.5px] font-bold mb-0.5">Mô tả bao bì (VIE)</label>
+                            <input
+                              value={row.pack_name_vie}
+                              placeholder="VD: Hũ PET 250g"
+                              onChange={(e) =>
+                                setProdModal((prev) => ({
+                                  ...prev,
+                                  rows: prev.rows.map((r, i) =>
+                                    i === idx ? { ...r, pack_name_vie: e.target.value } : r
+                                  ),
+                                }))
+                              }
+                              className="agri-input text-xs"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10.5px] font-bold mb-0.5">Mô tả bao bì (ENG)</label>
+                            <input
+                              value={row.pack_name_eng}
+                              placeholder="e.g. 250g PET Jar"
+                              onChange={(e) =>
+                                setProdModal((prev) => ({
+                                  ...prev,
+                                  rows: prev.rows.map((r, i) =>
+                                    i === idx ? { ...r, pack_name_eng: e.target.value } : r
+                                  ),
+                                }))
+                              }
+                              className="agri-input text-xs"
+                            />
+                          </div>
+                        </div>
+                        {row.base_sku && row.pack_code && (
+                          <div className="text-[10.5px] text-[#d7eee4]">
+                            SKU xem trước: <strong className="font-mono text-[#f4d98a]">{row.base_sku}-{row.pack_code}</strong>
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block font-bold mb-1 flex items-center gap-1">

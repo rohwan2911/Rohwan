@@ -496,7 +496,17 @@ export function resolvePackingSpec(packingCode: string, pricingRates: PricingRat
 
 export function getPackingOptionsForProduct(prod: ProductCatalog | null | undefined, pricingRates: PricingRate[], lookups: SystemLookup[]) {
   const isCold = isReeferProduct(prod);
-  const pkgRates = pricingRates.filter((r) => String(r.fee_category).toUpperCase() === 'PACKING' && !String(r.fee_code).toUpperCase().startsWith('PKG-PLT'));
+  const hasPrimaryPackVariant =
+    Boolean(prod?.pack_code) || parseSkuVariant(prod?.sku_code, prod?.base_sku).isVariant;
+  const isPrimaryPackRate = (code: string) =>
+    /^PKG-(JAR|ZIP|VAC|IQF)-/i.test(String(code || '').trim());
+  const pkgRates = pricingRates.filter((r) => {
+    const code = String(r.fee_code || '').toUpperCase();
+    if (String(r.fee_category).toUpperCase() !== 'PACKING') return false;
+    if (code.startsWith('PKG-PLT')) return false;
+    if (hasPrimaryPackVariant && isPrimaryPackRate(code)) return false;
+    return true;
+  });
   const source = pkgRates.length > 0 ? pkgRates : DEFAULT_PACKING_AND_CONTAINER_RATES.filter((d) => d.fee_category === 'PACKING' && !String(d.fee_code).startsWith('PKG-PLT'));
   const filtered = source.filter((r) => {
     const scope = String(r.scope_or_cont_type || 'ALL').toUpperCase();
