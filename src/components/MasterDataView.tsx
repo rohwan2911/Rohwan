@@ -684,16 +684,25 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1 bg-[#07281c] p-1 rounded-xl border border-[#186635]">
-            {productGroupTabs.map((grp) => (
+            {(
+              [
+                ['ALL', 'Tất cả'],
+                ['JAR', 'Hũ PET (JAR)'],
+                ['ZIP', 'Túi Zip (ZIP)'],
+                ['VAC', 'Hút chân không (VAC)'],
+                ['IQF', 'Cấp đông (IQF)'],
+                ['BULK', 'Bao xá (BULK)'],
+              ] as const
+            ).map(([key, label]) => (
               <button
-                key={grp}
+                key={key}
                 type="button"
-                onClick={() => setProdGroup(grp)}
+                onClick={() => setProdGroup(key)}
                 className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                  prodGroup === grp ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0]'
+                  prodGroup === key ? 'bg-[#f4d98a] text-[#07281c]' : 'text-[#d2ebe0]'
                 }`}
               >
-                {grp === 'ALL' ? 'Tất cả' : grp}
+                {label}
               </button>
             ))}
           </div>
