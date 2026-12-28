@@ -354,7 +354,7 @@ export async function fetchAllAppData(): Promise<AppDataState> {
   ] = await Promise.all([
     supabase.from('sys_users').select('id, employee_id, full_name, department, role, email, status'),
     supabase.from('consignee_directory').select('*'),
-    supabase.from('product_catalog').select('product_group, sku_code, product_name_vie, product_name_eng, unit_price, hs_code, container_type, storage_temperature, image_url').order('sku_code', { ascending: true }),
+    supabase.from('product_catalog').select('product_group, sku_code, base_sku, pack_code, pack_name_vie, pack_name_eng, ref_price_usd_kg, is_default_variant, product_name_vie, product_name_eng, unit_price, hs_code, container_type, storage_temperature, image_url').order('sku_code', { ascending: true }),
     supabase.from('pricing_rates').select('*'),
     supabase.from('shipping_schedule').select('*'),
     supabase.from('incoterms_handbook').select('incoterms_code, incoterm_group, full_name, transport_mode, contract_text_eng, freight_term, freight_payer, insurance_payer, export_customs, import_customs, risk_transfer_point, activation_condition, risk_benefit_seller, note, practical_notes_vie, seller_cost_scope').order('incoterms_code', { ascending: true }),
@@ -1229,6 +1229,12 @@ export async function upsertProductDirect(row: ProductCatalog, isEdit: boolean):
   const clean: ProductCatalog = {
     product_group: row.product_group,
     sku_code: row.sku_code,
+    base_sku: row.base_sku || row.sku_code,
+    pack_code: row.pack_code || null,
+    pack_name_vie: row.pack_name_vie || null,
+    pack_name_eng: row.pack_name_eng || null,
+    ref_price_usd_kg: row.ref_price_usd_kg != null ? toNum(row.ref_price_usd_kg) : null,
+    is_default_variant: row.is_default_variant ?? true,
     product_name_vie: row.product_name_vie,
     product_name_eng: row.product_name_eng,
     unit_price: toNum(row.unit_price),

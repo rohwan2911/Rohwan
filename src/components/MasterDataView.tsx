@@ -764,174 +764,83 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {(() => {
-                  const groups = new Map<string, ProductCatalog[]>();
-                  for (const item of list) {
-                    const baseKey = parseSkuVariant(item.sku_code, item.base_sku).baseSku || item.sku_code;
-                    if (!groups.has(baseKey)) groups.set(baseKey, []);
-                    groups.get(baseKey)!.push(item);
-                  }
-                  const colSpan = isProductReadOnly ? 7 : 8;
-                  return Array.from(groups.entries()).map(([baseSku, variants]) => {
-                    const parent = variants.find((v) => v.is_default_variant) || variants.find((v) => v.sku_code === baseSku) || variants[0];
-                    const extraVariants = variants.filter((v) => v.sku_code !== parent.sku_code);
-                    const hasVariants = variants.length > 1 || Boolean(parent.pack_code);
-                    const isExpanded = Boolean(expandedBaseSkus[baseSku]);
-                    const parentRefPrice = parent.ref_price_usd_kg ?? parent.unit_price;
-                    const toggleExpand = () => {
-                      if (!hasVariants) return;
-                      setExpandedBaseSkus((prev) => ({ ...prev, [baseSku]: !prev[baseSku] }));
-                    };
-
-                    return (
-                      <React.Fragment key={baseSku}>
-                        <tr
-                          className={hasVariants ? 'cursor-pointer hover:bg-[#e5f2ec]/40' : undefined}
-                          onClick={toggleExpand}
-                        >
-                          <td className="text-center">
-                            <ProductThumbnail url={parent.image_url} alt={parent.product_name_vie || parent.sku_code} />
-                          </td>
-                          <td className="text-center font-mono font-bold whitespace-nowrap">
-                            <div>{baseSku}</div>
-                            {extraVariants.length > 0 && (
-                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded-full bg-[#d7eee4] text-[#0f4a33] text-[10px] font-sans font-extrabold">
-                                {isExpanded ? '▾' : '▸'} +{extraVariants.length} biến thể
-                              </span>
-                            )}
-                          </td>
-                          <td className="text-left">{parent.product_group}</td>
-                          <td className="text-left">
-                            <div className="font-bold">{parent.product_name_vie}</div>
-                            <div className="text-[11px] opacity-80">{parent.product_name_eng}</div>
-                          </td>
-                          {canViewUnitCost ? (
-                            <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(parent.unit_price)}</td>
-                          ) : (
-                            <td className="text-center font-mono whitespace-nowrap">
-                              <div className="font-bold text-[#0f4a33]">{fmtUSD(parentRefPrice)}</div>
-                              <div className="text-[9px] font-sans opacity-75">Tùy Incoterms &amp; MOQ</div>
-                            </td>
+                {list.map((p) => {
+                  const skuInfo = parseSkuVariant(p.sku_code, p.base_sku);
+                  const packCode = (p.pack_code || skuInfo.packVariant || '').toUpperCase();
+                  const isVariant = Boolean(p.base_sku && p.base_sku !== p.sku_code) || skuInfo.isVariant;
+                  const refPrice = p.ref_price_usd_kg ?? p.unit_price;
+                  return (
+                    <tr key={p.sku_code}>
+                      <td className="text-center">
+                        <ProductThumbnail url={p.image_url} alt={p.product_name_vie || p.sku_code} />
+                      </td>
+                      <td className="text-center font-mono font-bold whitespace-nowrap">
+                        <div>{p.sku_code}</div>
+                        <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5">
+                          {packCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#d7eee4] text-[#0f4a33] text-[9.5px] font-sans font-extrabold">
+                              {packCode}
+                            </span>
                           )}
-                          <td className="text-center font-mono whitespace-nowrap">{normalizePlainText(parent.hs_code)}</td>
-                          <td className="text-center text-xs">{parent.container_type} · {parent.storage_temperature}</td>
-                          {!isProductReadOnly && (
-                            <td className="text-center" onClick={(e) => e.stopPropagation()}>
-                              <div className="inline-flex flex-wrap items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setProdModal({
-                                      open: true,
-                                      isEdit: true,
-                                      lockedGroup: '',
-                                      rows: [productToDraft(parent)],
-                                    })
-                                  }
-                                  className="keep-btn-style px-2 py-1 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold cursor-pointer"
-                                >
-                                  <Edit3 className="w-3 h-3 inline" /> Sửa
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onRequestConfirm('Xóa sản phẩm?', `Xác nhận xóa ${parent.sku_code}?`, () => onDeleteProduct(parent.sku_code), true)
-                                  }
-                                  className="keep-btn-style px-2 py-1 rounded bg-[#8c3b3b] text-white text-[11px] font-bold cursor-pointer"
-                                >
-                                  <Trash2 className="w-3 h-3 inline" />
-                                </button>
-                              </div>
-                            </td>
+                          {isVariant && skuInfo.baseSku && (
+                            <span className="text-[9.5px] font-sans opacity-75">
+                              Gốc: {skuInfo.baseSku}
+                            </span>
                           )}
-                        </tr>
-                        {isExpanded && hasVariants && (
-                          <tr className="bg-[#f2f8f5]">
-                            <td colSpan={colSpan} className="p-2.5">
-                              <div className="rounded-lg border border-[#186635]/30 overflow-hidden bg-white">
-                                <table className="w-full text-xs">
-                                  <thead className="bg-[#0f4a33]/10 text-[#07281c]">
-                                    <tr>
-                                      <th className="px-2.5 py-1.5 text-left font-extrabold">SKU Biến thể</th>
-                                      <th className="px-2.5 py-1.5 text-left font-extrabold">Quy cách bao bì sơ cấp (VIE / ENG)</th>
-                                      <th className="px-2.5 py-1.5 text-center font-extrabold">
-                                        {canViewUnitCost ? 'Giá vốn (USD/KG)' : 'Giá tham chiếu (USD/KG)'}
-                                      </th>
-                                      {!isProductReadOnly && <th className="px-2.5 py-1.5 text-center font-extrabold">Thao tác</th>}
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-[#186635]/15">
-                                    {variants.map((v) => {
-                                      const vInfo = parseSkuVariant(v.sku_code, v.base_sku);
-                                      const vRefPrice = v.ref_price_usd_kg ?? v.unit_price;
-                                      return (
-                                        <tr key={v.sku_code}>
-                                          <td className="px-2.5 py-1.5 font-mono font-bold text-[#0f4a33]">
-                                            {v.sku_code}
-                                            {v.is_default_variant && (
-                                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#f4d98a] text-[#07281c] text-[9px] font-sans font-extrabold">
-                                                Mặc định
-                                              </span>
-                                            )}
-                                          </td>
-                                          <td className="px-2.5 py-1.5">
-                                            <div className="font-semibold text-[#07281c]">
-                                              {v.pack_name_vie || (vInfo.packVariant ? `Bao bì ${vInfo.packVariant}` : 'Quy cách chuẩn')}
-                                            </div>
-                                            {v.pack_name_eng && (
-                                              <div className="text-[10px] opacity-75">{v.pack_name_eng}</div>
-                                            )}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 text-center font-mono">
-                                            <div className="font-bold text-[#0f4a33]">
-                                              {fmtUSD(canViewUnitCost ? v.unit_price : vRefPrice)}
-                                            </div>
-                                            {!canViewUnitCost && (
-                                              <div className="text-[9px] font-sans opacity-75">Tùy Incoterms &amp; MOQ</div>
-                                            )}
-                                          </td>
-                                          {!isProductReadOnly && (
-                                            <td className="px-2.5 py-1.5 text-center">
-                                              <div className="inline-flex items-center gap-1">
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    setProdModal({
-                                                      open: true,
-                                                      isEdit: true,
-                                                      lockedGroup: '',
-                                                      rows: [productToDraft(v)],
-                                                    })
-                                                  }
-                                                  className="px-2 py-0.5 rounded bg-[#0f4a33] text-[#fff5d6] text-[10px] font-bold cursor-pointer"
-                                                >
-                                                  Sửa
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    onRequestConfirm('Xóa biến thể?', `Xác nhận xóa ${v.sku_code}?`, () => onDeleteProduct(v.sku_code), true)
-                                                  }
-                                                  className="px-2 py-0.5 rounded bg-[#8c3b3b] text-white text-[10px] font-bold cursor-pointer"
-                                                >
-                                                  Xóa
-                                                </button>
-                                              </div>
-                                            </td>
-                                          )}
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </td>
-                          </tr>
+                        </div>
+                      </td>
+                      <td className="text-left">{p.product_group}</td>
+                      <td className="text-left">
+                        <div className="font-bold">{p.product_name_vie}</div>
+                        <div className="text-[11px] opacity-80">{p.product_name_eng}</div>
+                        {(p.pack_name_vie || p.pack_name_eng) && (
+                          <div className="text-[10.5px] font-semibold text-[#0f4a33] mt-0.5">
+                            {p.pack_name_vie || ''}{p.pack_name_vie && p.pack_name_eng ? ' · ' : ''}{p.pack_name_eng || ''}
+                          </div>
                         )}
-                      </React.Fragment>
-                    );
-                  });
-                })()}
+                      </td>
+                      {canViewUnitCost ? (
+                        <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(p.unit_price)}</td>
+                      ) : (
+                        <td className="text-center font-mono whitespace-nowrap">
+                          <div className="font-bold text-[#0f4a33]">{fmtUSD(refPrice)}</div>
+                          <div className="text-[9px] font-sans opacity-75">Tùy Incoterms &amp; MOQ</div>
+                        </td>
+                      )}
+                      <td className="text-center font-mono whitespace-nowrap">{normalizePlainText(p.hs_code)}</td>
+                      <td className="text-center text-xs">{p.container_type} · {p.storage_temperature}</td>
+                      {!isProductReadOnly && (
+                        <td className="text-center">
+                          <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProdModal({
+                                  open: true,
+                                  isEdit: true,
+                                  lockedGroup: '',
+                                  rows: [productToDraft(p)],
+                                })
+                              }
+                              className="keep-btn-style px-2 py-1 rounded bg-[#0f4a33] text-[#fff5d6] text-[11px] font-bold cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3 inline" /> Sửa
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRequestConfirm('Xóa sản phẩm?', `Xác nhận xóa ${p.sku_code}?`, () => onDeleteProduct(p.sku_code), true)
+                              }
+                              className="keep-btn-style px-2 py-1 rounded bg-[#8c3b3b] text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3 inline" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
