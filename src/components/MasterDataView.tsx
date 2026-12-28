@@ -594,7 +594,10 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     const isProductReadOnly = role === 'XNK';
     const canViewUnitCost = role !== 'SALES';
     const list = data.products.filter((p) => {
-      if (prodGroup !== 'ALL' && (p.product_group || '').trim() !== prodGroup) return false;
+      if (prodGroup !== 'ALL') {
+        const pack = String(p.pack_code || parseSkuVariant(p.sku_code, p.base_sku).packVariant || 'BULK').toUpperCase();
+        if (!pack.startsWith(prodGroup)) return false;
+      }
       if (!qLower) return true;
       return `${p.sku_code} ${p.product_name_vie} ${p.product_name_eng} ${p.hs_code} ${p.product_group}`.toLowerCase().includes(qLower);
     });
