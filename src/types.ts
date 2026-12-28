@@ -30,6 +30,11 @@ export interface ProductCatalog {
   product_group: string;
   sku_code: string;
   base_sku?: string;
+  pack_code?: string | null;
+  pack_name_vie?: string | null;
+  pack_name_eng?: string | null;
+  ref_price_usd_kg?: number | null;
+  is_default_variant?: boolean;
   pack_variant?: string;
   product_name_vie: string;
   product_name_eng: string;
