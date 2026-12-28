@@ -244,6 +244,7 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
 
   // Customer edit modal
   const [cusModalOpen, setCusModalOpen] = useState(false);
+  const [customerTypeTab, setCustomerTypeTab] = useState<'ALL' | 'Khách hàng tiềm năng' | 'Khách hàng mới' | 'Khách hàng cũ'>('ALL');
   const [cusForm, setCusForm] = useState<ConsigneeDirectory | null>(null);
   const [cusOrderCountStr, setCusOrderCountStr] = useState('');
   const [cusIsEdit, setCusIsEdit] = useState(false);
@@ -2572,14 +2573,59 @@ export const SalesCrmView: React.FC<SalesCrmViewProps> = ({
   }
 
   // sales-customers
+  const getCusType = (c: ConsigneeDirectory) =>
+    (c.customer_type || classifyCustomerByCount(c.order_count) || 'Khách hàng tiềm năng').trim();
+
+  const cusCounts = {
+    ALL: data.consignees.length,
+    'Khách hàng tiềm năng': data.consignees.filter((c) => getCusType(c) === 'Khách hàng tiềm năng').length,
+    'Khách hàng mới': data.consignees.filter((c) => getCusType(c) === 'Khách hàng mới').length,
+    'Khách hàng cũ': data.consignees.filter((c) => getCusType(c) === 'Khách hàng cũ').length,
+  };
+
   const filteredCustomers = data.consignees.filter((c) => {
+    if (customerTypeTab !== 'ALL' && getCusType(c) !== customerTypeTab) return false;
     if (!quickSearchLower) return true;
     return `${c.consignee_id} ${c.consignee_name} ${c.country} ${c.email} ${c.tax}`.toLowerCase().includes(quickSearchLower);
   });
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#07281c]/70 border border-[#186635]">
+          {(
+            [
+              ['ALL', 'Tất cả'],
+              ['Khách hàng tiềm năng', 'Khách hàng tiềm năng'],
+              ['Khách hàng mới', 'Khách hàng mới'],
+              ['Khách hàng cũ', 'Khách hàng cũ'],
+            ] as const
+          ).map(([key, label]) => {
+            const active = customerTypeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCustomerTypeTab(key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#f4d98a] text-[#07281c] shadow-sm'
+                    : 'text-[#d2ebe0] hover:bg-[#0f4a33]'
+                }`}
+              >
+                <span>{label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+                    active ? 'bg-[#07281c]/15 text-[#07281c]' : 'bg-[#0f4a33] text-[#f4d98a]'
+                  }`}
+                >
+                  {cusCounts[key]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           onClick={() => {

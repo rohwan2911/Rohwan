@@ -1857,7 +1857,8 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-[#186635]/20 space-y-2">
+              {hasBookingNoteReceived && (
+                <div className="pt-2 border-t border-[#186635]/20 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-extrabold text-[#07281c] uppercase text-[10.5px]">
@@ -1916,6 +1917,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   </div>
                 )}
               </div>
+              )}
             </div>
           ) : (
             <div className="agri-card-inner p-4 space-y-3">
@@ -1998,7 +2000,8 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-[#186635]/20 space-y-2">
+              {hasBookingNoteReceived && (
+                <div className="pt-2 border-t border-[#186635]/20 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-extrabold text-[#07281c] uppercase text-[10.5px]">
@@ -2058,6 +2061,7 @@ const BookingSetupModal: React.FC<BookingSetupModalProps> = ({
                   </div>
                 )}
               </div>
+              )}
             </div>
           )}
 

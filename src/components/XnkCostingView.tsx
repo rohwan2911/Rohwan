@@ -1504,7 +1504,7 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
                   {(() => {
                     const cleanReqPart = (v: unknown): string => {
                       const s = String(v ?? '').trim();
-                      if (!s || s === '.' || s === '·' || s === '-' || s === '—') return '';
+                      if (!s || /^[.\-·—\s]+$/.test(s)) return '';
                       return s;
                     };
                     const reqParts = [
@@ -1522,7 +1522,12 @@ export const XnkCostingView: React.FC<XnkCostingViewProps> = ({
               </div>
               <div className="text-right font-mono">
                 <div>Tổng Net: <strong className="text-sm">{fmtNumber(selectedInq.net_weight_kgs)} KG</strong></div>
-                <div className="text-[11px]">Ghi chú: {stripItemsTag(selectedInq.note) || '-'}</div>
+                <div className="text-[11px]">
+                  Ghi chú: {(() => {
+                    const raw = stripItemsTag(selectedInq.note).trim();
+                    return !raw || /^[.\-·—\s]+$/.test(raw) ? '—' : raw;
+                  })()}
+                </div>
               </div>
             </div>
 

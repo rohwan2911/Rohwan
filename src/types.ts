@@ -29,6 +29,8 @@ export interface ConsigneeDirectory {
 export interface ProductCatalog {
   product_group: string;
   sku_code: string;
+  base_sku?: string;
+  pack_variant?: string;
   product_name_vie: string;
   product_name_eng: string;
   unit_price: number;

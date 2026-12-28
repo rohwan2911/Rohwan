@@ -98,6 +98,28 @@ export function normalizePlainText(val: unknown): string {
   return String(val ?? '').replace(/^'/, '').trim();
 }
 
+export function parseSkuVariant(skuCode?: string | null, explicitBaseSku?: string | null): {
+  baseSku: string;
+  packVariant: string;
+  isVariant: boolean;
+} {
+  const clean = String(skuCode ?? '').trim().toUpperCase();
+  const base = String(explicitBaseSku ?? '').trim().toUpperCase();
+  if (!clean) return { baseSku: base, packVariant: '', isVariant: false };
+  if (base && clean.startsWith(`${base}-`)) {
+    return { baseSku: base, packVariant: clean.slice(base.length + 1), isVariant: true };
+  }
+  const parts = clean.split('-').filter(Boolean);
+  if (parts.length >= 3) {
+    return {
+      baseSku: base || parts.slice(0, -1).join('-'),
+      packVariant: parts[parts.length - 1],
+      isVariant: true,
+    };
+  }
+  return { baseSku: base || clean, packVariant: '', isVariant: false };
+}
+
 export function capitalizeWordsPreservingSpaces(val: string): string {
   return String(val || '').replace(/(^|\s)(\S)/g, (_, space, ch) => `${space}${ch.toLocaleUpperCase('vi-VN')}`);
 }
