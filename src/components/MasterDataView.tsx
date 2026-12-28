@@ -52,6 +52,7 @@ import {
   getShippingLineMonogram,
   normalizePlainText,
   parseLocaleNumber,
+  parseSkuVariant,
   todayIsoDate,
   toNum,
   translateVIEtoENGSmart,
@@ -704,10 +705,18 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   <th className="text-center whitespace-nowrap">SKU</th>
                   <th className="text-left">NHÓM HÀNG</th>
                   <th className="text-left">TÊN TIẾNG VIỆT / ENGLISH</th>
-                  {canViewUnitCost && (
+                  {canViewUnitCost ? (
                     <th className="text-center whitespace-nowrap">
                       GIÁ VỐN
                       <span className="th-unit">(USD/KG)</span>
+                    </th>
+                  ) : (
+                    <th
+                      className="text-center whitespace-nowrap"
+                      title="Giá tham chiếu tạm tính (chưa bao gồm cước/chi phí theo Incoterms & MOQ)"
+                    >
+                      GIÁ THAM CHIẾU
+                      <span className="th-unit">(USD/KG · tạm tính)</span>
                     </th>
                   )}
                   <th className="text-center whitespace-nowrap">HS CODE</th>
@@ -716,19 +725,33 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {list.map((p) => (
+                {list.map((p) => {
+                  const skuInfo = parseSkuVariant(p.sku_code, p.base_sku);
+                  return (
                   <tr key={p.sku_code}>
                     <td className="text-center">
                       <ProductThumbnail url={p.image_url} alt={p.product_name_vie || p.sku_code} />
                     </td>
-                    <td className="text-center font-mono font-bold whitespace-nowrap">{p.sku_code}</td>
+                    <td className="text-center font-mono font-bold whitespace-nowrap">
+                      <div>{p.sku_code}</div>
+                      {skuInfo.isVariant && (
+                        <div className="text-[10px] font-sans font-semibold text-[#0f4a33] opacity-80">
+                          Gốc: {skuInfo.baseSku} · {skuInfo.packVariant}
+                        </div>
+                      )}
+                    </td>
                     <td className="text-left">{p.product_group}</td>
                     <td className="text-left">
                       <div className="font-bold">{p.product_name_vie}</div>
                       <div className="text-[11px] opacity-80">{p.product_name_eng}</div>
                     </td>
-                    {canViewUnitCost && (
+                    {canViewUnitCost ? (
                       <td className="text-center font-mono font-bold whitespace-nowrap">{fmtUSD(p.unit_price)}</td>
+                    ) : (
+                      <td className="text-center font-mono whitespace-nowrap">
+                        <div className="font-bold text-[#0f4a33]">{fmtUSD(p.unit_price)}</div>
+                        <div className="text-[9px] font-sans opacity-75">Tùy Incoterms &amp; MOQ</div>
+                      </td>
                     )}
                     <td className="text-center font-mono whitespace-nowrap">{normalizePlainText(p.hs_code)}</td>
                     <td className="text-center text-xs">{p.container_type} · {p.storage_temperature}</td>
@@ -762,7 +785,8 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
