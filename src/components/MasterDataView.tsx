@@ -3821,12 +3821,28 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   }
 
   // admin-users
+  const pendingUsersCount = data.users.filter((u) => {
+    const stLow = String(u.status || '').trim().toLowerCase();
+    return stLow === 'pending' || stLow.includes('chờ');
+  }).length;
   return (
     <div className="space-y-4">
+      {pendingUsersCount > 0 && (
+        <div className="rounded-xl bg-[#fff5d6] border-2 border-[#d4a017] text-[#07281c] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+          <span>
+            Có <strong className="font-mono text-[#8c3b3b]">{pendingUsersCount}</strong> tài khoản đăng ký mới đang chờ duyệt — bấm nút <strong>Duyệt</strong> ở dòng màu vàng bên dưới để kích hoạt.
+          </span>
+        </div>
+      )}
       <div className="agri-table-wrap">
         <div className="px-4 py-3 bg-[#0f4a33] border-b border-[#186635] flex items-center justify-between gap-2">
           <h3 className="text-sm font-extrabold text-[#fff5d6] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#f4d98a]" /> Tài khoản &amp; Phân quyền Nhân sự
+            {pendingUsersCount > 0 && (
+              <span className="keep-badge-color px-2 py-0.5 rounded-full bg-[#f4d98a] text-[#07281c] text-[11px] font-extrabold">
+                {pendingUsersCount} chờ duyệt
+              </span>
+            )}
           </h3>
           <button
             type="button"

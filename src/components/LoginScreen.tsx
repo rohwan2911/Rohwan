@@ -25,6 +25,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setFullName('');
     setError('');
     setSuccessMsg('');
   };
@@ -153,7 +157,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form key={mode} onSubmit={handleSubmit} className="space-y-3.5" autoComplete={mode === 'login' ? 'on' : 'off'}>
           {mode === 'register' && (
             <>
               <div>
@@ -163,6 +167,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                 <div className="relative login-input-group">
                   <User className="login-input-icon w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    name="register_full_name"
                     type="text"
                     value={fullName}
                     onChange={(e) => {
@@ -181,6 +186,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                     }}
                     placeholder="Nguyễn Văn A"
                     className="agri-input pl-10"
+                    autoComplete="name"
                     required
                   />
                 </div>
@@ -193,6 +199,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                 <div className="relative login-input-group">
                   <Building2 className="login-input-icon w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <select
+                    name="register_department"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value === 'XNK' ? 'XNK' : 'SALES')}
                     className="agri-input pl-10 font-bold"
@@ -212,12 +219,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             <div className="relative login-input-group">
               <Mail className="login-input-icon w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                name={mode === 'login' ? 'username' : 'register_email'}
                 type={mode === 'login' ? 'text' : 'email'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={mode === 'login' ? 'Email, họ tên hoặc mã NV...' : 'name@greenagri-vn.com'}
                 className="agri-input pl-10"
-                autoComplete={mode === 'login' ? 'username' : 'email'}
+                autoComplete={mode === 'login' ? 'username' : 'off'}
                 required
               />
             </div>

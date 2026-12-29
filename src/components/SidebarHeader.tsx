@@ -109,6 +109,9 @@ interface SidebarProps {
   pendingQuotationCount: number;
   pendingPricingCount: number;
   pendingSignCount: number;
+  pendingContractCount: number;
+  pendingBookingCount: number;
+  pendingUsersCount: number;
   onToggleCollapse: () => void;
   onNavigate: (view: ViewId) => void;
 }
@@ -125,6 +128,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingQuotationCount,
   pendingPricingCount,
   pendingSignCount,
+  pendingContractCount,
+  pendingBookingCount,
+  pendingUsersCount,
   onToggleCollapse,
   onNavigate,
 }) => {
@@ -202,6 +208,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ? pendingPricingCount
       : id === 'sales-contracts'
       ? pendingSignCount
+      : id === 'xnk-contract'
+      ? pendingContractCount
+      : id === 'xnk-documents'
+      ? pendingBookingCount
+      : id === 'admin-users'
+      ? pendingUsersCount
       : 0;
 
   const initials = (currentUser.full_name || 'NS')
@@ -744,6 +756,9 @@ interface MobileDrawerProps {
   pendingQuotationCount: number;
   pendingPricingCount: number;
   pendingSignCount: number;
+  pendingContractCount: number;
+  pendingBookingCount: number;
+  pendingUsersCount: number;
   onClose: () => void;
   onNavigate: (view: ViewId) => void;
   onLogout: () => void;
@@ -758,6 +773,9 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   pendingQuotationCount,
   pendingPricingCount,
   pendingSignCount,
+  pendingContractCount,
+  pendingBookingCount,
+  pendingUsersCount,
   onClose,
   onNavigate,
   onLogout,
@@ -769,6 +787,9 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
     if (id === 'sales-quotation') return pendingQuotationCount;
     if (id === 'xnk-pricing') return pendingPricingCount;
     if (id === 'sales-contracts') return pendingSignCount;
+    if (id === 'xnk-contract') return pendingContractCount;
+    if (id === 'xnk-documents') return pendingBookingCount;
+    if (id === 'admin-users') return pendingUsersCount;
     return 0;
   };
 

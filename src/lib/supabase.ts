@@ -167,6 +167,7 @@ export async function registerWithSupabaseEmail(params: {
     options: {
       data: {
         full_name: cleanName,
+        department: params.department,
       },
     },
   });

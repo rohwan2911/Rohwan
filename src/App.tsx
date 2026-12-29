@@ -259,6 +259,37 @@ export const App: React.FC = () => {
     }).length;
   }, [data.orders, orderMetaMap]);
 
+  const pendingContractCount = useMemo(() => {
+    return data.orders.filter((o) => {
+      const meta = orderMetaMap[o.order_id];
+      const st = String(o.fulfillment_status || '').toLowerCase();
+      if (!meta?.is_locked && !meta?.sent_to_sales && !st.includes('hoàn tất')) return true;
+      if (meta?.is_locked && !meta?.payment_gate_verified && !st.includes('hoàn tất') && !st.includes('6.')) return true;
+      return false;
+    }).length;
+  }, [data.orders, orderMetaMap]);
+
+  const pendingBookingCount = useMemo(() => {
+    return data.orders.filter((o) => {
+      const meta = orderMetaMap[o.order_id];
+      const st = String(o.fulfillment_status || '').toLowerCase();
+      return Boolean(
+        meta?.is_locked &&
+          meta?.payment_gate_verified &&
+          !meta?.bk_no &&
+          !st.includes('hoàn tất') &&
+          !st.includes('6.')
+      );
+    }).length;
+  }, [data.orders, orderMetaMap]);
+
+  const pendingUsersCount = useMemo(() => {
+    return data.users.filter((u) => {
+      const st = String(u.status || '').trim().toLowerCase();
+      return st === 'pending' || st.includes('chờ');
+    }).length;
+  }, [data.users]);
+
   if (authChecking) {
     return (
       <div className="login-emerald-bg flex items-center justify-center gap-2 text-[#fff5d6] text-sm font-bold">
@@ -291,6 +322,9 @@ export const App: React.FC = () => {
         pendingQuotationCount={pendingQuotationCount}
         pendingPricingCount={pendingPricingCount}
         pendingSignCount={pendingSignCount}
+        pendingContractCount={pendingContractCount}
+        pendingBookingCount={pendingBookingCount}
+        pendingUsersCount={pendingUsersCount}
         onToggleCollapse={() => {
           const next = !sidebarCollapsed;
           setSidebarCollapsed(next);
@@ -310,6 +344,9 @@ export const App: React.FC = () => {
         pendingQuotationCount={pendingQuotationCount}
         pendingPricingCount={pendingPricingCount}
         pendingSignCount={pendingSignCount}
+        pendingContractCount={pendingContractCount}
+        pendingBookingCount={pendingBookingCount}
+        pendingUsersCount={pendingUsersCount}
         onClose={() => setMobileDrawerOpen(false)}
         onNavigate={(v) => handleNavigate(v)}
         onLogout={async () => {
@@ -577,19 +614,22 @@ export const App: React.FC = () => {
                     department: row.department,
                   });
                 }
-                await upsertSysUserDirect(row, isEdit);
+                const savedUser = await upsertSysUserDirect(row, isEdit);
                 const normalizedRow: SysUser = {
                   ...row,
-                  employee_id: row.employee_id.trim(),
-                  full_name: row.full_name.trim(),
-                  department: row.department.trim(),
-                  role: row.role.trim(),
-                  email: row.email.trim().toLowerCase(),
-                  status: row.status.trim(),
+                  ...savedUser,
+                  employee_id: (savedUser.employee_id || row.employee_id).trim(),
+                  full_name: (savedUser.full_name || row.full_name).trim(),
+                  department: (savedUser.department || row.department).trim(),
+                  role: (savedUser.role || row.role).trim(),
+                  email: (savedUser.email || row.email).trim().toLowerCase(),
+                  status: (savedUser.status || row.status).trim(),
                 };
                 setData((prev) => {
                   const idx = prev.users.findIndex(
-                    (u) => u.employee_id.trim().toLowerCase() === normalizedRow.employee_id.toLowerCase()
+                    (u) =>
+                      u.employee_id.trim().toLowerCase() === normalizedRow.employee_id.toLowerCase() ||
+                      u.email.trim().toLowerCase() === normalizedRow.email.toLowerCase()
                   );
                   const nextUsers =
                     idx >= 0

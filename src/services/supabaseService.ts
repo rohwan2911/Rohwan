@@ -1453,7 +1453,7 @@ export async function upsertTemplateDirect(row: TemplateManager, isEdit: boolean
   }
 }
 
-export async function upsertSysUserDirect(row: SysUser, isEdit: boolean): Promise<void> {
+export async function upsertSysUserDirect(row: SysUser, isEdit: boolean): Promise<SysUser> {
   assertConfigured();
   const clean = {
     employee_id: row.employee_id.trim(),
@@ -1463,8 +1463,60 @@ export async function upsertSysUserDirect(row: SysUser, isEdit: boolean): Promis
     email: row.email.trim().toLowerCase(),
     status: row.status.trim(),
   };
-  const { error } = isEdit
-    ? await supabase.from('sys_users').update(clean).eq('employee_id', clean.employee_id)
-    : await supabase.from('sys_users').upsert(clean, { onConflict: 'employee_id' });
-  if (error) throw new Error(`Lỗi lưu tài khoản: ${error.message}`);
+
+  if (isEdit) {
+    const { data, error } = await supabase
+      .from('sys_users')
+      .update({
+        full_name: clean.full_name,
+        department: clean.department,
+        role: clean.role,
+        email: clean.email,
+        status: clean.status,
+      })
+      .eq('employee_id', clean.employee_id)
+      .select('id, employee_id, full_name, department, role, email, status')
+      .maybeSingle();
+    if (error) throw new Error(`Lỗi lưu tài khoản: ${error.message}`);
+    return (data as SysUser) || clean;
+  }
+
+  // Trigger on_auth_user_created_sync_sys_users may have just inserted a PENDING row for this email
+  // when Admin provisioned Auth credentials. Update that row directly to avoid duplicate email errors
+  // and immediately apply Admin's chosen department, role, and Active status.
+  const { data: existingByEmail, error: lookupErr } = await supabase
+    .from('sys_users')
+    .select('id, employee_id, full_name, department, role, email, status')
+    .ilike('email', clean.email)
+    .limit(1)
+    .maybeSingle();
+
+  if (lookupErr) {
+    throw new Error(`Lỗi kiểm tra email nhân sự: ${lookupErr.message}`);
+  }
+
+  if (existingByEmail) {
+    const { data: updated, error: updateErr } = await supabase
+      .from('sys_users')
+      .update({
+        full_name: clean.full_name,
+        department: clean.department,
+        role: clean.role,
+        email: clean.email,
+        status: clean.status,
+      })
+      .eq('employee_id', existingByEmail.employee_id)
+      .select('id, employee_id, full_name, department, role, email, status')
+      .maybeSingle();
+    if (updateErr) throw new Error(`Lỗi lưu tài khoản: ${updateErr.message}`);
+    return (updated as SysUser) || { ...existingByEmail, ...clean, employee_id: existingByEmail.employee_id };
+  }
+
+  const { data: inserted, error: insertErr } = await supabase
+    .from('sys_users')
+    .upsert(clean, { onConflict: 'employee_id' })
+    .select('id, employee_id, full_name, department, role, email, status')
+    .maybeSingle();
+  if (insertErr) throw new Error(`Lỗi lưu tài khoản: ${insertErr.message}`);
+  return (inserted as SysUser) || clean;
 }
